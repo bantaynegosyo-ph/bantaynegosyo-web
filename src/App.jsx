@@ -9,7 +9,7 @@ import { bfpFlow } from './flows/bfp.jsx';
 import { delayFlow } from './flows/delay.jsx';
 import { usePersistentState } from './lib/usePersistentState.js';
 import { getTodayIso } from './lib/engine.js';
-import { firstUnanswered } from './lib/format.js';
+import { firstUnanswered, normalizeAnswers } from './lib/steps.js';
 
 const FLOWS = { closure: closureFlow, loa: loaFlow, bfp: bfpFlow, delay: delayFlow };
 const RESULT = 'result';
@@ -49,11 +49,29 @@ export default function App() {
   const route = useHashRoute();
   const mainRef = useRef(null);
 
-  const [closure, setClosure] = usePersistentState(closureFlow.storageKey, closureFlow.initial);
-  const [loa, setLoa] = usePersistentState(loaFlow.storageKey, loaFlow.initial);
-  const [bfp, setBfp] = usePersistentState(bfpFlow.storageKey, bfpFlow.initial);
-  const [delay, setDelay] = usePersistentState(delayFlow.storageKey, delayFlow.initial);
-  const [lastStep, setLastStep] = usePersistentState('bn_v2_last_step', {});
+  const [closure, setClosure] = usePersistentState(
+    closureFlow.storageKey,
+    closureFlow.initial,
+    (saved) => normalizeAnswers(closureFlow.initial, saved, closureFlow.normalize)
+  );
+  const [loa, setLoa] = usePersistentState(
+    loaFlow.storageKey,
+    loaFlow.initial,
+    (saved) => normalizeAnswers(loaFlow.initial, saved, loaFlow.normalize)
+  );
+  const [bfp, setBfp] = usePersistentState(
+    bfpFlow.storageKey,
+    bfpFlow.initial,
+    (saved) => normalizeAnswers(bfpFlow.initial, saved, bfpFlow.normalize)
+  );
+  const [delay, setDelay] = usePersistentState(
+    delayFlow.storageKey,
+    delayFlow.initial,
+    (saved) => normalizeAnswers(delayFlow.initial, saved, delayFlow.normalize)
+  );
+  const [lastStep, setLastStep] = usePersistentState('bn_v2_last_step', {}, (saved) =>
+    saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
+  );
 
   const state = {
     closure: [closure, setClosure],
@@ -64,9 +82,6 @@ export default function App() {
 
   const flow = FLOWS[route.page];
 
-  useEffect(() => {
-    if (flow) setLastStep((prev) => (prev[flow.id] === route.step ? prev : { ...prev, [flow.id]: route.step }));
-  }, [flow, route.step, setLastStep]);
 
   // Move focus to the page heading on every screen change so screen reader
   // users hear the new question first.
@@ -83,14 +98,31 @@ export default function App() {
     (f) => JSON.stringify(state[f.id][0]) !== JSON.stringify(f.initial)
   );
 
+  // Never jump past a question that still needs a valid answer (for example a
+  // bookmarked result page after the answers were cleared).
+  const flowSteps = flow ? flow.steps(state[flow.id][0], getTodayIso()) : [];
+  const total = flowSteps.length;
+  const stepIndex = flow
+    ? Math.min(route.step === RESULT ? total : route.step, firstUnanswered(flowSteps, state[flow.id][0]))
+    : 0;
+  const canonicalHash = flow ? `#/${flow.id}/${stepIndex >= total ? RESULT : stepIndex}` : null;
+
+  // Keep the address bar in step with the screen actually shown.
+  useEffect(() => {
+    if (canonicalHash && window.location.hash !== canonicalHash) {
+      window.history.replaceState(null, '', canonicalHash);
+    }
+  }, [canonicalHash, route]);
+
+  // Remember where each check was left, for "Continue where you left off".
+  const resumeStep = stepIndex >= total ? RESULT : stepIndex;
+  useEffect(() => {
+    if (flow) setLastStep((prev) => (prev[flow.id] === resumeStep ? prev : { ...prev, [flow.id]: resumeStep }));
+  }, [flow, resumeStep, setLastStep]);
+
   let content;
   if (flow) {
     const [answers, setAnswers] = state[flow.id];
-    const steps = flow.steps(answers, getTodayIso());
-    const total = steps.length;
-    // Never jump past a question that still needs an answer (for example a
-    // bookmarked result page after the answers were cleared).
-    const stepIndex = Math.min(route.step === RESULT ? total : route.step, firstUnanswered(steps, answers));
     content = (
       <Wizard
         flow={flow}

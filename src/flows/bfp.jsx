@@ -7,6 +7,7 @@ import { auditBfpQuote, BFP_BENCHMARKS, DEFAULT_BFP_STATE } from '../lib/engine.
 import { peso } from '../lib/format.js';
 import { NextSteps, NumberCompare, Section } from '../components/ui.jsx';
 import { ResultHeading } from './shared.jsx';
+import { keepObjects } from '../lib/steps.js';
 
 // Short, everyday names for the equipment.
 const ITEM_NAMES = {
@@ -71,6 +72,8 @@ function steps(a) {
         field: 'number',
         suffix: 'pcs',
         placeholder: '0',
+        min: 1,
+        integer: true,
         get: (x) => itemOf(x, q.itemCode)?.quotedQty,
         set: (x, v) => setItem(x, q.itemCode, { quotedQty: v }),
       },
@@ -82,6 +85,7 @@ function steps(a) {
         field: 'number',
         prefix: '₱',
         placeholder: '0',
+        validate: (v) => (Number(v) > 0 ? null : 'Please enter the price for one piece. It must be more than ₱0.'),
         get: (x) => itemOf(x, q.itemCode)?.quotedUnitPricePhp,
         set: (x, v) => setItem(x, q.itemCode, { quotedUnitPricePhp: v }),
       },
@@ -175,6 +179,13 @@ export const bfpFlow = {
   storageKey: 'bn_v2_bfp',
   initial: { occupancyType: undefined, floorAreaSqm: '', quotedItems: [] },
   example: DEFAULT_BFP_STATE,
+  // Keep one entry per known item, so a renamed or duplicated item cannot break the questions.
+  normalize: (a) => ({
+    ...a,
+    quotedItems: keepObjects(a.quotedItems).filter(
+      (q, i, all) => q.itemCode in BFP_BENCHMARKS && all.findIndex((o) => o.itemCode === q.itemCode) === i
+    ),
+  }),
   steps,
   Result,
 };

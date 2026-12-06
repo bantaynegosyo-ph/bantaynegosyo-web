@@ -7,6 +7,7 @@ import { DEFAULT_CLOSURE_STATE, validateBusinessClosureOpenCases } from '../lib/
 import { peso } from '../lib/format.js';
 import { Callout, Disclosure, NextSteps, NumberCompare, Section } from '../components/ui.jsx';
 import { ResultHeading } from './shared.jsx';
+import { keepObjects } from '../lib/steps.js';
 
 const blankCase = (i) => ({
   caseId: `OC-${i + 1}`,
@@ -311,6 +312,10 @@ export const closureFlow = {
   example: {
     ...DEFAULT_CLOSURE_STATE,
     caseCount: DEFAULT_CLOSURE_STATE.allegedOpenCases.length,
+  },
+  normalize: (a) => {
+    const caseCount = Math.min(12, Math.max(1, Math.round(Number(a.caseCount)) || 1));
+    return { ...a, caseCount, allegedOpenCases: keepObjects(a.allegedOpenCases).slice(0, caseCount) };
   },
   steps,
   Result,

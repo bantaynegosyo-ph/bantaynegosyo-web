@@ -26,12 +26,3 @@ export function downloadText(filename, content) {
   URL.revokeObjectURL(url);
 }
 
-export function isEmpty(v) {
-  return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
-}
-
-// Index of the first required question without an answer, or steps.length.
-export function firstUnanswered(steps, answers) {
-  const i = steps.findIndex((s) => s.required !== false && isEmpty(s.get(answers)));
-  return i === -1 ? steps.length : i;
-}

@@ -688,7 +688,7 @@ Very truly yours,
 [REGISTERED BUSINESS NAME]
 
 ---
-Generated locally via BantayNegosyo.ph (BetterGov.ph Open Civic Tech Companion) — Zero PII stored on external servers.`;
+Prepared on this device with BantayNegosyo.ph, a free self-help tool. No details were sent to any server.`;
 }
 
 export function generateArtaComplaintText(filing, REFERENCE_TODAY = getTodayIso()) {

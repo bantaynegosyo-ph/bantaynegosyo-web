@@ -193,6 +193,8 @@ export const delayFlow = {
     officerName: '',
   },
   example,
+  // The deadline always follows the chosen request type.
+  normalize: (a) => ({ ...a, statutoryDays: DAYS_BY_COMPLEXITY[a.complexity] ?? 3 }),
   steps,
   Result,
 };

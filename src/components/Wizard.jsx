@@ -12,7 +12,8 @@ import {
   TextField,
 } from './ui.jsx';
 import { getTodayIso } from '../lib/engine.js';
-import { isEmpty, yesNo } from '../lib/format.js';
+import { yesNo } from '../lib/format.js';
+import { isEmpty, stepError } from '../lib/steps.js';
 
 const YES_NO = [
   { value: true, label: 'Yes' },
@@ -55,7 +56,15 @@ function Field({ step, value, onChange, inputId }) {
         />
       );
     case 'number':
-      return <NumberField {...common} prefix={step.prefix} suffix={step.suffix} placeholder={step.placeholder} />;
+      return (
+        <NumberField
+          {...common}
+          prefix={step.prefix}
+          suffix={step.suffix}
+          placeholder={step.placeholder}
+          min={step.min ?? 0}
+        />
+      );
     case 'date':
       return <DateField {...common} max={step.max} />;
     case 'counter':
@@ -142,11 +151,7 @@ export function Wizard({ flow, answers, setAnswers, stepIndex, navigate, onExit,
 
   const submit = (e) => {
     e.preventDefault();
-    if (step.required !== false && isEmpty(value)) {
-      setError(step.requiredMessage || 'Please answer this question to continue.');
-      return;
-    }
-    const msg = step.validate?.(value, answers);
+    const msg = stepError(step, answers);
     if (msg) {
       setError(msg);
       return;

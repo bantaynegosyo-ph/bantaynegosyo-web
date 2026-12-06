@@ -72,7 +72,8 @@ function steps(a, today) {
       help: 'A replacement letter is issued when a new officer takes over an existing audit.',
       field: 'yesno',
       get: (x) => x.isReplacementEla,
-      set: (x, v) => ({ ...x, isReplacementEla: v }),
+      // A normal letter has no replacement scope to check, so clear any earlier answer.
+      set: (x, v) => ({ ...x, isReplacementEla: v, replacementMaintainsExactScope: v ? x.replacementMaintainsExactScope : true }),
     },
     ...(a.isReplacementEla
       ? [
@@ -278,6 +279,14 @@ export const loaFlow = {
     allegesFraudOr30PctUnderdeclaration: undefined,
   },
   example: { ...DEFAULT_LOA_STATE, examinerIsOther: true },
+  normalize: (a) => ({
+    ...a,
+    elaSerialNumber: String(a.elaSerialNumber ?? ''),
+    examiningOfficerName: String(a.examiningOfficerName ?? ''),
+    taxableYearsCovered: a.taxableYearsCovered.filter(Number.isInteger),
+    priorCompletedAuditYears: a.priorCompletedAuditYears.filter(Number.isInteger),
+    namedOfficersOnEla: a.namedOfficersOnEla.filter((n) => typeof n === 'string' && n.trim()),
+  }),
   steps,
   Result,
 };
