@@ -58,6 +58,10 @@ describe('finishing a report', () => {
       restarted: true,
     });
   });
+
+  it('keeps the report open when the visitor is still waiting', () => {
+    expect(checkFinish({ outcome: 'still_waiting' }, report, TODAY).value).toEqual({ status: 'waiting' });
+  });
 });
 
 describe('published totals', () => {

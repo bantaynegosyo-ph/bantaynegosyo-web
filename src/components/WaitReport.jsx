@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { CheckCircle2, Users } from 'lucide-react';
 import { Button, DateField, Disclosure } from './ui.jsx';
 import { REPORT_PLACES, REPORT_SERVICES, officeLabel, serviceName } from '../lib/report-options.js';
-import { errorMessage, finishReport, startReport } from '../lib/reports-client.js';
+import { checkAnswerDate, errorMessage, finishReport, startReport } from '../lib/reports-client.js';
 import { formatDate } from '../lib/format.js';
 import { addWorkingDays } from '../lib/engine.js';
 import { usePersistentState } from '../lib/usePersistentState.js';
@@ -59,9 +59,9 @@ export function WaitReportCard({ filing, deadline }) {
 
   if (!services) return null; // "Another government office": not collected yet
 
-  const already = myReports.find(
-    (r) => r.agency === agency && r.submittedOn === filing.dateSubmitted && (!place || r.place === place)
-  );
+  // A report this device already sent for the same office, service and date.
+  const sameDay = myReports.filter((r) => r.agency === agency && r.submittedOn === filing.dateSubmitted);
+  const already = place && service ? sameDay.find((r) => r.place === place && r.service === service) : null;
   if (already || state.status === 'done') {
     const r = already ?? state.report;
     return (
@@ -157,6 +157,13 @@ export function WaitReportCard({ filing, deadline }) {
         </label>
       </div>
 
+      {sameDay.length > 0 && !already && (
+        <p className="text-base text-slate-700">
+          You already shared a report for requirements handed in on {formatDate(filing.dateSubmitted)}.
+          Share another only if this is a separate request.
+        </p>
+      )}
+
       <p className="text-base text-slate-700">
         We will send only: the office type and city, the service, the request type, and the date you
         handed in your requirements ({formatDate(filing.dateSubmitted)}). Your name, reference number
@@ -215,11 +222,12 @@ function WaitReportFollowUp({ report, today, onUpdate }) {
   const [state, setState] = useState({ status: 'idle' });
   const office = officeLabel(report.agency, report.place);
   const service = serviceName(report.agency, report.service).toLowerCase();
+  const dateError = date ? checkAnswerDate(date, report.submittedOn, today) : null;
 
   const send = async (answer, local) => {
     setState({ status: 'sending' });
     try {
-      if (answer) await finishReport(report, answer);
+      await finishReport(report, answer);
       onUpdate({ ...report, ...local, askedOn: today });
     } catch (e) {
       setState({ status: 'error', message: errorMessage(e.code) });
@@ -241,10 +249,15 @@ function WaitReportFollowUp({ report, today, onUpdate }) {
           <label htmlFor={`${uid}-date`} className="block text-base font-semibold text-slate-900">
             {mode === 'released' ? 'What date did you get it?' : 'What date did you hand in the extra documents?'}
           </label>
-          <DateField id={`${uid}-date`} value={date} onChange={setDate} max={today} />
+          <DateField id={`${uid}-date`} value={date} onChange={setDate} min={report.submittedOn} max={today} />
+          {dateError && (
+            <p role="alert" className="text-base font-semibold text-red-700">
+              {errorMessage(dateError)}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
             <Button
-              disabled={!date || state.status === 'sending'}
+              disabled={!date || Boolean(dateError) || state.status === 'sending'}
               onClick={() =>
                 mode === 'released'
                   ? send({ outcome: 'released', releasedOn: date }, { status: 'released', releasedOn: date })
@@ -261,7 +274,7 @@ function WaitReportFollowUp({ report, today, onUpdate }) {
       ) : (
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <Button onClick={() => setMode('released')}>Yes, I got it</Button>
-          <Button variant="secondary" onClick={() => send(null, {})}>
+          <Button variant="secondary" onClick={() => send({ outcome: 'still_waiting' }, {})}>
             Still waiting
           </Button>
           <Button variant="secondary" onClick={() => setMode('more_docs')}>
