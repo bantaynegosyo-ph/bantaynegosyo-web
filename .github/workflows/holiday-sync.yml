@@ -1,0 +1,85 @@
+# Daily check of the Philippine holiday list used for every working-day
+# deadline. Compares src/lib/ph-holidays.json with BetterGov.ph's list and,
+# when they differ, opens a pull request for a person to verify and merge.
+# Nothing here changes the live site: only a merged pull request does.
+name: Holiday sync
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 8:00 AM Philippine time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: holiday-sync
+  cancel-in-progress: false
+
+env:
+  BRANCH: bot/holiday-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Compare with BetterGov.ph
+        id: sync
+        run: node scripts/holiday-sync/sync.mjs --body-out "$RUNNER_TEMP/pr-body.md"
+
+      - name: Skip a change that was already turned down
+        id: skip
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNATURE: ${{ steps.sync.outputs.signature }}
+        run: |
+          declined=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}&per_page=100" \
+            --jq "[.[] | select(.merged_at == null) | select(.body | contains(\"holiday-sync:${SIGNATURE}\"))] | length")
+          echo "skip=$([ "$declined" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Run tests on the new list
+        id: tests
+        if: steps.sync.outputs.changed == 'true' && steps.skip.outputs.skip != 'true'
+        continue-on-error: true
+        run: |
+          npm ci
+          npm test
+
+      - name: Open or update the pull request
+        if: steps.sync.outputs.changed == 'true' && steps.skip.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ steps.sync.outputs.summary }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: |
+          if [ "$TESTS" != "success" ]; then
+            printf '\n> [!WARNING]\n> The test suite failed on this list. See the workflow run: %s\n' \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$RUNNER_TEMP/pr-body.md"
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$BRANCH"
+          git add src/lib/ph-holidays.json
+          git commit -m "Update Philippine holidays from BetterGov.ph ($SUMMARY)"
+          git push --force origin "$BRANCH"
+
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -F "body=@$RUNNER_TEMP/pr-body.md" > /dev/null
+            echo "Updated pull request #$number"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pulls" \
+              -f title="Check holiday changes from BetterGov.ph ($SUMMARY)" \
+              -f head="$BRANCH" -f base="${{ github.event.repository.default_branch }}" \
+              -F "body=@$RUNNER_TEMP/pr-body.md" --jq '.html_url'
+          fi
