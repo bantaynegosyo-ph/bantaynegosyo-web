@@ -1,0 +1,60 @@
+// Lead retention: deletes Netlify form submissions older than the retention
+// period in the privacy notice. Used by the weekly scheduled function
+// (netlify/functions/lead-retention.mjs) and the CLI (purge.mjs).
+// API: https://open-api.netlify.com/#tag/submission
+export const DAY_MS = 24 * 60 * 60 * 1000;
+const API = 'https://api.netlify.com/api/v1';
+
+// Submissions created more than `days` days before `now`.
+export function expired(submissions, days, now = Date.now()) {
+  return submissions.filter((s) => {
+    const t = Date.parse(s.created_at);
+    return Number.isFinite(t) && now - t > days * DAY_MS;
+  });
+}
+
+// The rel="next" URL from a Link header, or null.
+export function nextLink(header) {
+  for (const part of String(header ?? '').split(',')) {
+    const m = part.match(/<([^>]+)>\s*;\s*rel="?next"?/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+export async function purgeExpired({ token, siteId, days, dryRun = false, log = console.log, fetchImpl = fetch }) {
+  const headers = { Authorization: `Bearer ${token}` };
+
+  async function listAll(state) {
+    const all = [];
+    let url = `${API}/sites/${siteId}/submissions?per_page=100${state ? `&state=${state}` : ''}`;
+    while (url) {
+      const res = await fetchImpl(url, { headers });
+      if (!res.ok) throw new Error(`Listing submissions failed: HTTP ${res.status}`);
+      all.push(...(await res.json()));
+      url = nextLink(res.headers.get('link'));
+    }
+    return all;
+  }
+
+  const submissions = [...(await listAll()), ...(await listAll('spam'))];
+  const old = expired(submissions, days);
+  log(`${submissions.length} submission(s) checked, ${old.length} older than ${days} days.`);
+
+  let deleted = 0;
+  let failed = 0;
+  for (const s of old) {
+    if (dryRun) {
+      log(`Would delete ${s.id} (${s.created_at})`);
+      continue;
+    }
+    const res = await fetchImpl(`${API}/submissions/${s.id}`, { method: 'DELETE', headers });
+    if (res.ok) deleted++;
+    else {
+      failed++;
+      log(`Could not delete ${s.id}: HTTP ${res.status}`);
+    }
+  }
+  if (!dryRun) log(`Deleted ${deleted}, failed ${failed}.`);
+  return { checked: submissions.length, expired: old.length, deleted, failed };
+}
