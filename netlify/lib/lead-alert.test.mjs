@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leadAlert } from './lead-alert-lib.mjs';
+import { leadAlert } from './lead-alert.mjs';
 
 describe('lead alert email', () => {
   it('lists the lead and their case', () => {

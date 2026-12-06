@@ -1,3 +1,5 @@
+// Helpers for the Netlify functions. Kept outside netlify/functions, where
+// every file would be deployed as a function of its own.
 // Builds the "new lead" alert email from a Netlify form submission payload.
 const LINES = [
   ['Name', 'name'],

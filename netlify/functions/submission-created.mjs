@@ -4,7 +4,7 @@
 //   RESEND_API_KEY   a sending-only Resend key (secret)
 //   LEAD_ALERT_TO    where alerts go
 //   LEAD_ALERT_FROM  a sender on a domain verified in Resend
-import { leadAlert } from './lead-alert-lib.mjs';
+import { leadAlert } from '../lib/lead-alert.mjs';
 
 export default async (req) => {
   const { payload } = await req.json();
