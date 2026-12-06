@@ -21,7 +21,6 @@ const PLAIN = {
   'LOA-002B': 'The replacement letter adds new years or taxes',
   'LOA-003': 'A year on the letter was already audited',
   'LOA-004': 'It is too late for the BIR to assess these years',
-  'LOA-005': 'It was given to you more than 30 days after it was issued',
 };
 
 function yearOptions(today) {

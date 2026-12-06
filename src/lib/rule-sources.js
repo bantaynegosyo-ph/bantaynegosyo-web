@@ -27,9 +27,10 @@ export const RULE_SOURCES = [
     lastVerified: null,
     verifiedBy: null,
     sources: [
-      'BIR RMC No. 47-2026 (open cases on closure, 3-working-day tax clearance)',
-      'BIR RMO No. 7-2015 (schedule of compromise penalties)',
-      'RA 11976, Ease of Paying Taxes Act (50% lower penalties for micro and small taxpayers)',
+      'BIR RMC No. 47-2026 (no mandatory audit and 3-working-day tax clearance when sales are ₱3M or less and assets ₱8M or less)',
+      'BIR RMO No. 7-2015 (₱1,000 minimum compromise penalty; used only for no-tax-due returns)',
+      'RA 11976, Ease of Paying Taxes Act, and RR No. 6-2024 (50% lower compromise penalties for micro and small taxpayers)',
+      'RR No. 8-2024 (micro, small, medium and large taxpayer tiers)',
       'NIRC Sec. 236 (registration)',
     ],
     watch: [
@@ -51,14 +52,14 @@ export const RULE_SOURCES = [
   {
     id: 'loa-rules',
     name: 'Letters of Authority (eLA): validity, scope and prescription',
-    usedBy: ['validateElectronicLOA (LOA-000 to LOA-005)', 'generateLoaObjectionLetter', 'LOA check'],
+    usedBy: ['validateElectronicLOA (LOA-000 to LOA-004)', 'generateLoaObjectionLetter', 'LOA check'],
     addedOn: '2026-12-05',
     lastVerified: null,
     verifiedBy: null,
     sources: [
       'BIR RMO No. 1-2026 (single-taxable-year eLA)',
       'BIR RMC No. 14-2026 (replacement eLA)',
-      'BIR RMO No. 44-2010 (30-day service of LOA)',
+      'BIR RMC No. 82-2022 (30-day service rule removed; late service is not a ground to refuse an eLA)',
       'NIRC Sec. 6(A), 13, 203 and 235',
       "CIR v. McDonald's Philippines Realty Corp., G.R. No. 242670",
     ],
@@ -100,7 +101,7 @@ export const RULE_SOURCES = [
   {
     id: 'bfp-fire-code',
     name: 'Fire Code minimum equipment and FSIC rules',
-    usedBy: ['auditBfpQuote (minimum quantities)', 'Fire safety quote check'],
+    usedBy: ['Fire safety quote check (advice only: the app does not compute required quantities)'],
     addedOn: '2026-12-05',
     lastVerified: null,
     verifiedBy: null,
@@ -123,13 +124,13 @@ export const RULE_SOURCES = [
   },
   {
     id: 'bfp-price-benchmarks',
-    name: 'Fair prices for fire safety equipment',
+    name: 'Typical store prices for fire safety equipment (estimates, not legal limits)',
     usedBy: ['BFP_BENCHMARKS in engine.js', 'Fire safety quote check'],
     addedOn: '2026-12-05',
     lastVerified: null,
     verifiedBy: null,
     sources: [
-      'DTI Bureau of Philippine Standards (certified products)',
+      'DTI Bureau of Philippine Standards (PS/ICC marks only; DTI publishes no prices for these items)',
       'Retail prices from at least two hardware stores, noted in the pull request that changes them',
     ],
     watch: [
@@ -137,6 +138,24 @@ export const RULE_SOURCES = [
       'suggested retail price',
       'fire extinguishers?',
     ],
+  },
+  {
+    id: 'office-deadlines',
+    name: 'Official processing times on the Offices page (Citizen\'s Charters)',
+    usedBy: ['OFFICE_DEADLINES and LEGAL_MAXIMUM in src/lib/office-deadlines.js', 'Offices page'],
+    addedOn: '2026-12-06',
+    lastVerified: null,
+    verifiedBy: null,
+    sources: [
+      'RA 11032, Sec. 6 and 9',
+      'BIR Citizen\'s Charter, 2026 edition',
+      'BIR RMC No. 47-2026',
+      'Quezon City BPLD Citizen\'s Charter',
+      'Municipality of Angono Citizen\'s Charter (BFP FSIC for business permit)',
+    ],
+    // Citizen's Charter and processing-time issuances are already watched
+    // under arta-processing-limits; these catch permit-specific ones.
+    watch: ['business permits?', '\\bBPL[OD]\\b', 'business one[- ]stop shop'],
   },
   {
     id: 'ph-holidays',

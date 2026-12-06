@@ -5,7 +5,7 @@ const CHOICES = [
     flow: 'closure',
     icon: FileWarning,
     label: 'I am closing my business and the BIR says I have unfiled returns',
-    hint: 'Find out which “open cases” are fake and how much you really owe.',
+    hint: 'Check which “open cases” may not apply to you and what to ask the BIR.',
   },
   {
     flow: 'loa',
@@ -17,7 +17,7 @@ const CHOICES = [
     flow: 'bfp',
     icon: Flame,
     label: 'The fire inspector wants me to buy equipment',
-    hint: 'See how many items the Fire Code really requires and what they should cost.',
+    hint: 'Compare the quoted prices with typical store prices and know your rights.',
   },
   {
     flow: 'delay',
@@ -95,7 +95,7 @@ export function Home({ inProgress, onStart, onResume, onExample }) {
         className="flex min-h-14 items-center gap-3 text-lg font-semibold text-civic-700 underline-offset-4 hover:underline"
       >
         <MapPin className="h-5 w-5" aria-hidden="true" />
-        See how long government offices usually take
+        See how long government offices should take
       </a>
 
       <div className="space-y-4 rounded-2xl bg-slate-50 p-5">
