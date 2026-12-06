@@ -1,0 +1,47 @@
+# Weekly rule checks. Both jobs only open, update or close GitHub issues for a
+# person to review. Neither one changes a rule or the live site.
+#   - rule-change watch: scans official sites (scripts/rule-watch/feeds.json)
+#     for new issuances that match a rule set's watch patterns.
+#   - stale-data alarm: flags rule sets in src/lib/rule-sources.js that were
+#     never verified or were last verified more than about 6 months ago.
+name: Weekly rule checks
+
+on:
+  schedule:
+    - cron: '0 1 * * 1' # Mondays, 9:00 AM Philippine time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: rule-watch
+  cancel-in-progress: false
+
+jobs:
+  rule-change-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check official sources for new issuances
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/rule-watch/watch.mjs
+
+  stale-data-alarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Flag rule sets that need re-checking
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/rule-watch/stale.mjs

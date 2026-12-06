@@ -1,0 +1,34 @@
+{
+  "_comment": "Official pages the weekly rule-change watch reads. type is feed (RSS or Atom) or html (every link on the page). expect is a pattern that at least one item must match, or the source is reported as unreadable. onlyExpected keeps only those items. Do not add BetterGov.ph: its data license (CC BY-NC-ND) does not allow reuse here.",
+  "sources": [
+    {
+      "name": "Official Gazette (latest posts)",
+      "type": "feed",
+      "url": "https://www.officialgazette.gov.ph/feed/"
+    },
+    {
+      "name": "Official Gazette (executive issuances)",
+      "type": "html",
+      "url": "https://www.officialgazette.gov.ph/section/executive-issuances/",
+      "expect": "(order|proclamation|memorandum|circular)",
+      "onlyExpected": true
+    },
+    {
+      "name": "BIR revenue issuances",
+      "type": "html",
+      "url": "https://www.bir.gov.ph/revenue-issuances",
+      "expect": "\\b(RMC|RMO|RR|RAMO|Revenue (Memorandum|Regulations?))\\b",
+      "onlyExpected": true
+    },
+    {
+      "name": "ARTA (latest posts)",
+      "type": "feed",
+      "url": "https://arta.gov.ph/feed/"
+    },
+    {
+      "name": "BFP (latest posts)",
+      "type": "feed",
+      "url": "https://bfp.gov.ph/feed/"
+    }
+  ]
+}
