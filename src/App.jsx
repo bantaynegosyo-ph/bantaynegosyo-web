@@ -35,17 +35,20 @@ import {
 
 // Regular holidays and special (non-working) days. Special (working) days,
 // such as the EDSA anniversary, are working days and are left out.
-// Eid'l Fitr and Eid'l Adha are proclaimed separately each year; add them
-// here once announced.
+// Eid'l Fitr and Eid'l Adha are proclaimed separately each year, a few days
+// before each falls. The 2027 dates are not proclaimed yet; add them here once
+// announced.
 const PH_NON_WORKING_DAYS = new Set([
   // 2026 (Proclamation No. 1006, s. 2025)
   '2026-01-01', // New Year's Day
   '2026-02-17', // Chinese New Year
+  '2026-03-20', // Eid'l Fitr (Proclamation No. 1189, s. 2026)
   '2026-04-02', // Maundy Thursday
   '2026-04-03', // Good Friday
   '2026-04-04', // Black Saturday
   '2026-04-09', // Araw ng Kagitingan
   '2026-05-01', // Labor Day
+  '2026-05-27', // Eid'l Adha (Proclamation No. 1264, s. 2026)
   '2026-06-12', // Independence Day
   '2026-08-21', // Ninoy Aquino Day
   '2026-08-31', // National Heroes Day
