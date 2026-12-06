@@ -126,10 +126,14 @@ export function leadErrors(lead) {
   if (mobile && !PH_MOBILE.test(mobile)) errors.mobile = 'Please enter a PH mobile number, for example 0917 123 4567.';
   if (email && !EMAIL.test(email)) errors.email = 'Please check your email address.';
   if (lead.contactVia === 'email' && !email) errors.email = 'Please add your email, or choose another way to reach you.';
-  if (lead.contactVia !== 'email' && !mobile && email) errors.mobile = 'Please add your mobile number, or choose email.';
   if (!lead.consent) errors.consent = 'Please tick the box so we are allowed to contact you.';
   return errors;
 }
+
+// With only an email given, email is the one way we can reach them,
+// whatever channel is selected.
+export const contactViaFor = (lead) =>
+  !normalizeMobile(lead.mobile) && lead.email.trim() ? 'email' : lead.contactVia;
 
 // URL-encoded body for Netlify Forms (it does not accept JSON).
 export function leadBody(lead, extra) {
@@ -138,7 +142,7 @@ export function leadBody(lead, extra) {
     name: lead.name.trim(),
     mobile: normalizeMobile(lead.mobile),
     email: lead.email.trim(),
-    contactVia: lead.contactVia,
+    contactVia: contactViaFor(lead),
     city: lead.city.trim(),
     details: lead.details.trim(),
     consent: lead.consent ? 'yes' : 'no',

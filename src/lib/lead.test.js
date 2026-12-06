@@ -36,6 +36,12 @@ describe('leadErrors', () => {
     expect(leadErrors({ ...ok, mobile: '12345' })).toHaveProperty('mobile');
     expect(leadErrors({ ...ok, mobile: '+63 917-123-4567' })).toEqual({});
   });
+  it('accepts email only, whatever channel is picked, and sends it as email', () => {
+    const emailOnly = { ...ok, mobile: '', email: 'a@b.ph', contactVia: 'call' };
+    expect(leadErrors(emailOnly)).toEqual({});
+    expect(new URLSearchParams(leadBody(emailOnly, {})).get('contactVia')).toBe('email');
+  });
+
   it('email contact needs an email', () => {
     expect(leadErrors({ ...ok, contactVia: 'email' })).toHaveProperty('email');
     expect(leadErrors({ ...ok, mobile: '', email: 'a@b.ph', contactVia: 'email' })).toEqual({});

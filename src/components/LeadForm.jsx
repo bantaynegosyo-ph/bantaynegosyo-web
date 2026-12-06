@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowDown, CheckCircle2, MessageCircleQuestion, ShieldCheck, X } from 'lucide-react';
 import { Button, Disclosure } from './ui.jsx';
 import { usePersistentState } from '../lib/usePersistentState.js';
-import { LEAD_FORM_NAME, leadBody, leadErrors, normalizeMobile } from '../lib/lead.js';
+import { contactViaFor, LEAD_FORM_NAME, leadBody, leadErrors, normalizeMobile } from '../lib/lead.js';
 
 const CONTACT_VIA = [
   { value: 'call', label: 'Call', reach: 'call you' },
@@ -106,9 +106,15 @@ export function LeadForm({ flowId, flowTitle, summary }) {
   const statusRef = useRef(null);
   const details = edited ?? summary.details;
 
+  // A request counts as sent for these answers only: after the case changes
+  // (new answers or a restarted check) the form comes back.
+  const isSent = !!sent[flowId] && sent[flowId].summary === summary.details;
+  const [justSent, setJustSent] = useState(false);
+
+  // Move focus to the thank-you note right after sending, not on later visits.
   useEffect(() => {
-    if (sent[flowId]) statusRef.current?.focus();
-  }, [sent, flowId]);
+    if (justSent && isSent) statusRef.current?.focus();
+  }, [justSent, isSent]);
 
   const set = (key) => (e) => {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
@@ -133,14 +139,16 @@ export function LeadForm({ flowId, flowTitle, summary }) {
         body: leadBody(lead, { check: flowTitle, outcome: summary.outcome, page: window.location.hash }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setSent((prev) => ({ ...prev, [flowId]: new Date().toISOString() }));
+      setContact((prev) => ({ ...prev, contactVia: contactViaFor(lead) }));
+      setSent((prev) => ({ ...prev, [flowId]: { at: new Date().toISOString(), summary: summary.details } }));
+      setJustSent(true);
       setStatus('idle');
     } catch {
       setStatus('failed');
     }
   };
 
-  if (sent[flowId]) {
+  if (isSent) {
     return (
       <section ref={anchorRef} id="get-help" className="scroll-mt-6">
         <div
