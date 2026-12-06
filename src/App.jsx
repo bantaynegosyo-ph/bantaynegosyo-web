@@ -9,6 +9,7 @@ import { bfpFlow } from './flows/bfp.jsx';
 import { delayFlow } from './flows/delay.jsx';
 import { usePersistentState } from './lib/usePersistentState.js';
 import { getTodayIso } from './lib/engine.js';
+import { clearDeviceData } from './lib/privacy.js';
 import { normalizeAnswers } from './lib/steps.js';
 import { hashFor, isUntouched, parseHash, resolveStep, resumeStep, RESULT } from './lib/routes.js';
 
@@ -199,13 +200,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              try {
-                Object.keys(localStorage)
-                  .filter((k) => k.startsWith('bn_'))
-                  .forEach((k) => localStorage.removeItem(k));
-              } catch {
-                // Storage blocked: nothing was saved.
-              }
+              // Reloading resets every in-memory answer, so nothing is
+              // written back from state that was loaded before clearing.
+              clearDeviceData();
               window.location.hash = '#/';
               window.location.reload();
             }}

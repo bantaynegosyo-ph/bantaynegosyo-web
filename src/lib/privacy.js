@@ -21,3 +21,19 @@ export const SERVER_RETENTION_DAYS = 365;
 export const DEVICE_RETENTION_DAYS = 90;
 export const CONTACT_KEY = 'bn_v2_contact';
 export const SENT_KEY = 'bn_v2_leads_sent';
+
+// Removes everything the app saved in this browser (all keys start with "bn_").
+// Returns the number of keys removed, or -1 when storage cannot be used.
+export function clearDeviceData(storage = globalThis.localStorage) {
+  try {
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k?.startsWith('bn_')) keys.push(k);
+    }
+    keys.forEach((k) => storage.removeItem(k));
+    return keys.length;
+  } catch {
+    return -1;
+  }
+}

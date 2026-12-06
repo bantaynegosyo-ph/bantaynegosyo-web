@@ -43,6 +43,7 @@ export function submissionProblems(data = {}) {
 // One line, no control characters, at most 200 characters.
 const oneLine = (v) =>
   String(v ?? '')
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .trim()
     .slice(0, 200);

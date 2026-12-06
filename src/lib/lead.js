@@ -129,42 +129,49 @@ const PH_MOBILE = /^(\+?63|0)9\d{9}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const normalizeMobile = (v) => String(v ?? '').replace(/[\s()-]/g, '');
+// Any value as a trimmed string, so missing or odd fields never throw.
+const text = (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 
 // Returns an object of field -> message for anything that needs fixing.
-export function leadErrors(lead) {
+export function leadErrors(input) {
+  const lead = input ?? {};
   const errors = {};
-  if (!lead.name.trim()) errors.name = 'Please enter your name.';
-  for (const [key, max] of Object.entries(MAX_LENGTH)) {
-    if (String(lead[key] ?? '').length > max) errors[key] = `Please keep this under ${max} characters.`;
-  }
-  const mobile = normalizeMobile(lead.mobile);
-  const email = lead.email.trim();
+  if (!text(lead.name)) errors.name = 'Please enter your name.';
+  const mobile = normalizeMobile(text(lead.mobile));
+  const email = text(lead.email);
   if (!mobile && !email) errors.mobile = 'Please give a mobile number or an email so we can reach you.';
   if (mobile && !PH_MOBILE.test(mobile)) errors.mobile = 'Please enter a PH mobile number, for example 0917 123 4567.';
   if (email && !EMAIL.test(email)) errors.email = 'Please check your email address.';
   if (lead.contactVia === 'email' && !email) errors.email = 'Please add your email, or choose another way to reach you.';
-  if (!lead.consent) errors.consent = 'Please tick the box so we are allowed to contact you.';
+  if (lead.consent !== true) errors.consent = 'Please tick the box so we are allowed to contact you.';
+  // A too-long value gets the length message, not a format one.
+  for (const [key, max] of Object.entries(MAX_LENGTH)) {
+    if (String(lead[key] ?? '').length > max) errors[key] = `Please keep this under ${max} characters.`;
+  }
   return errors;
 }
 
 // With only an email given, email is the one way we can reach them,
 // whatever channel is selected.
-export const contactViaFor = (lead) =>
-  !normalizeMobile(lead.mobile) && lead.email.trim() ? 'email' : lead.contactVia;
+export const contactViaFor = (lead) => {
+  if (!normalizeMobile(text(lead?.mobile)) && text(lead?.email)) return 'email';
+  return CONTACT_CHANNELS.includes(lead?.contactVia) ? lead.contactVia : BLANK_CONTACT.contactVia;
+};
 
 // URL-encoded body for Netlify Forms (it does not accept JSON).
-export function leadBody(lead, extra) {
-  const body = new URLSearchParams({ 'form-name': LEAD_FORM_NAME, 'bot-field': lead.botField ?? '' });
+export function leadBody(input, extra) {
+  const lead = input ?? {};
+  const body = new URLSearchParams({ 'form-name': LEAD_FORM_NAME, 'bot-field': text(lead.botField) });
   const values = {
-    name: lead.name.trim(),
-    mobile: normalizeMobile(lead.mobile),
-    email: lead.email.trim(),
+    name: text(lead.name),
+    mobile: normalizeMobile(text(lead.mobile)),
+    email: text(lead.email),
     contactVia: contactViaFor(lead),
-    city: lead.city.trim(),
-    details: lead.details.trim(),
-    consent: lead.consent ? 'yes' : 'no',
+    city: text(lead.city),
+    details: text(lead.details),
+    consent: lead.consent === true ? 'yes' : 'no',
     consentVersion: CONSENT_VERSION,
-    consentAt: lead.consentAt ?? '',
+    consentAt: lead.consent === true ? text(lead.consentAt) : '',
     ...extra,
   };
   for (const key of LEAD_FIELDS) body.set(key, values[key] ?? '');

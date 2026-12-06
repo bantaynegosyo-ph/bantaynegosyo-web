@@ -54,7 +54,10 @@ export async function purgeExpired({
     return { checked: 0, expired: 0, deleted: 0, failed: 0 };
   }
   const base = `${API}/forms/${form.id}/submissions?per_page=100`;
-  const submissions = [...(await listAll(base)), ...(await listAll(`${base}&state=spam`))];
+  // A submission can show up in both lists if it is marked spam mid-run.
+  const byId = new Map();
+  for (const sub of [...(await listAll(base)), ...(await listAll(`${base}&state=spam`))]) byId.set(sub.id, sub);
+  const submissions = [...byId.values()];
   const old = expired(submissions, days);
   log(`"${formName}": ${submissions.length} submission(s) checked, ${old.length} older than ${days} days.`);
 

@@ -154,6 +154,11 @@ export function LeadForm({ flowId, flowTitle, summary }) {
   const sendingRef = useRef(false);
   const failedRef = useRef(null);
 
+  // The button was disabled while sending, so focus moves to the failure message.
+  useEffect(() => {
+    if (status === 'failed') failedRef.current?.focus();
+  }, [status]);
+
   const submit = async (e) => {
     e.preventDefault();
     // Guards a double tap that lands before the button re-renders as disabled.
@@ -195,8 +200,6 @@ export function LeadForm({ flowId, flowTitle, summary }) {
       setStatus('idle');
     } catch {
       setStatus('failed');
-      // The button was disabled while sending, so focus moves to the message.
-      requestAnimationFrame(() => failedRef.current?.focus());
     } finally {
       sendingRef.current = false;
     }
