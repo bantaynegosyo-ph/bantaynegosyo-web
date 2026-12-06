@@ -95,6 +95,21 @@ describe('answers that no longer apply', () => {
     expect(a.priorCompletedAuditYears).toEqual([]);
   });
 
+  it('audit letter: taking the chosen officer off the list clears the examiner answer', () => {
+    let a = { ...loaFlow.example, examinerIsOther: false, examiningOfficerName: 'A', namedOfficersOnEla: ['A', 'B'] };
+    a = step(loaFlow, a, 'named').set(a, ['B']);
+    expect(a.examiningOfficerName).toBe('');
+    a = step(loaFlow, a, 'named').set(a, ['B', 'C']);
+    expect(a.namedOfficersOnEla).toEqual(['B', 'C']);
+  });
+
+  it('audit letter: picking a named officer after “someone else” drops the typed name', () => {
+    let a = { ...loaFlow.example, examinerIsOther: true, examiningOfficerName: 'Typed' };
+    a = step(loaFlow, a, 'examiner').set(a, a.namedOfficersOnEla[0]);
+    expect(a).toMatchObject({ examinerIsOther: false, examiningOfficerName: a.namedOfficersOnEla[0] });
+    expect(stepsOf(loaFlow, a).some((s) => s.id === 'examinerName')).toBe(false);
+  });
+
   it('closure: fewer open cases drops the extra case answers', () => {
     let a = closureFlow.example;
     a = step(closureFlow, a, 'count').set(a, 2);

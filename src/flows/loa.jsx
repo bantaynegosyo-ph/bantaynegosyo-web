@@ -94,7 +94,13 @@ function steps(a, today) {
       field: 'names',
       placeholder: 'Officer’s name',
       get: (x) => x.namedOfficersOnEla,
-      set: (x, v) => ({ ...x, namedOfficersOnEla: v }),
+      // If the chosen examiner is no longer on the list, that answer no longer applies.
+      set: (x, v) => ({
+        ...x,
+        namedOfficersOnEla: v,
+        examiningOfficerName:
+          x.examinerIsOther || v.includes(x.examiningOfficerName) ? x.examiningOfficerName : '',
+      }),
       requiredMessage: 'Please add at least one name, then continue.',
     },
     {

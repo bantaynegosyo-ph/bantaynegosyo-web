@@ -9,22 +9,18 @@ import { bfpFlow } from './flows/bfp.jsx';
 import { delayFlow } from './flows/delay.jsx';
 import { usePersistentState } from './lib/usePersistentState.js';
 import { getTodayIso } from './lib/engine.js';
-import { firstUnanswered, normalizeAnswers } from './lib/steps.js';
+import { normalizeAnswers } from './lib/steps.js';
+import { hashFor, isUntouched, parseHash, resolveStep, resumeStep, RESULT } from './lib/routes.js';
 
 const FLOWS = { closure: closureFlow, loa: loaFlow, bfp: bfpFlow, delay: delayFlow };
-const RESULT = 'result';
+const FLOW_IDS = Object.keys(FLOWS);
 
-// Routes live in the URL hash (#/loa/3, #/loa/result, #/offices) so the
-// phone's Back button moves one question back.
-function parseHash() {
-  const [, page = '', step = '0'] = window.location.hash.replace(/^#/, '').split('/');
-  return { page, step: step === RESULT ? RESULT : Math.max(0, Number.parseInt(step, 10) || 0) };
-}
+const readRoute = () => parseHash(window.location.hash, FLOW_IDS);
 
 function useHashRoute() {
-  const [route, setRoute] = useState(parseHash);
+  const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const onChange = () => setRoute(parseHash());
+    const onChange = () => setRoute(readRoute());
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
@@ -94,31 +90,28 @@ export default function App() {
 
   const reset = (id) => state[id][1](FLOWS[id].initial);
 
-  const inProgress = Object.values(FLOWS).filter(
-    (f) => JSON.stringify(state[f.id][0]) !== JSON.stringify(f.initial)
-  );
+  const inProgress = Object.values(FLOWS).filter((f) => !isUntouched(f.initial, state[f.id][0]));
 
   // Never jump past a question that still needs a valid answer (for example a
   // bookmarked result page after the answers were cleared).
   const flowSteps = flow ? flow.steps(state[flow.id][0], getTodayIso()) : [];
   const total = flowSteps.length;
-  const stepIndex = flow
-    ? Math.min(route.step === RESULT ? total : route.step, firstUnanswered(flowSteps, state[flow.id][0]))
-    : 0;
-  const canonicalHash = flow ? `#/${flow.id}/${stepIndex >= total ? RESULT : stepIndex}` : null;
+  const stepIndex = flow ? resolveStep(flowSteps, state[flow.id][0], route.step) : undefined;
+  const canonicalHash = hashFor(route.page, stepIndex, total);
 
-  // Keep the address bar in step with the screen actually shown.
+  // Keep the address bar in step with the screen actually shown, replacing
+  // malformed, unknown or stale routes instead of adding history entries.
   useEffect(() => {
-    if (canonicalHash && window.location.hash !== canonicalHash) {
+    if (window.location.hash !== canonicalHash) {
       window.history.replaceState(null, '', canonicalHash);
     }
   }, [canonicalHash, route]);
 
-  // Remember where each check was left, for "Continue where you left off".
-  const resumeStep = stepIndex >= total ? RESULT : stepIndex;
+  // Remember where each check was left, by question id, for "Continue where you left off".
+  const resumeId = flow ? (stepIndex >= total ? RESULT : flowSteps[stepIndex].id) : null;
   useEffect(() => {
-    if (flow) setLastStep((prev) => (prev[flow.id] === resumeStep ? prev : { ...prev, [flow.id]: resumeStep }));
-  }, [flow, resumeStep, setLastStep]);
+    if (flow) setLastStep((prev) => (prev[flow.id] === resumeId ? prev : { ...prev, [flow.id]: resumeId }));
+  }, [flow, resumeId, setLastStep]);
 
   let content;
   if (flow) {
@@ -147,7 +140,11 @@ export default function App() {
           reset(id);
           go(`/${id}/0`);
         }}
-        onResume={(id) => go(`/${id}/${lastStep[id] ?? 0}`)}
+        onResume={(id) => {
+          const steps = FLOWS[id].steps(state[id][0], getTodayIso());
+          const i = resumeStep(steps, state[id][0], lastStep[id]);
+          go(`/${id}/${i >= steps.length ? RESULT : i}`);
+        }}
         onExample={(id) => {
           state[id][1](FLOWS[id].example);
           go(`/${id}/${RESULT}`);
