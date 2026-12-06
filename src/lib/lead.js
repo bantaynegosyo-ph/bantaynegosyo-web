@@ -25,6 +25,9 @@ import { DEVICE_RETENTION_DAYS } from './privacy.js';
 export const CONSENT_VERSION = '2026-12-06.2';
 
 // Every field the form can send. public/__forms.html must list the same names.
+// Longest accepted value per field; the inputs carry the same maxLength.
+export const MAX_LENGTH = { name: 100, mobile: 20, email: 254, city: 100, details: 3000 };
+
 export const LEAD_FIELDS = [
   'name',
   'mobile',
@@ -131,6 +134,9 @@ export const normalizeMobile = (v) => String(v ?? '').replace(/[\s()-]/g, '');
 export function leadErrors(lead) {
   const errors = {};
   if (!lead.name.trim()) errors.name = 'Please enter your name.';
+  for (const [key, max] of Object.entries(MAX_LENGTH)) {
+    if (String(lead[key] ?? '').length > max) errors[key] = `Please keep this under ${max} characters.`;
+  }
   const mobile = normalizeMobile(lead.mobile);
   const email = lead.email.trim();
   if (!mobile && !email) errors.mobile = 'Please give a mobile number or an email so we can reach you.';
@@ -172,13 +178,17 @@ const isFresh = (iso, now, days) => {
 };
 
 export const BLANK_CONTACT = { name: '', mobile: '', email: '', contactVia: 'call', city: '' };
+export const CONTACT_CHANNELS = ['call', 'sms', 'viber', 'email'];
 
 // Contact details saved on this device, or null when none were saved, they
 // are malformed, or they are older than DEVICE_RETENTION_DAYS.
 export function readSavedContact(saved, now = Date.now()) {
   if (!saved || typeof saved !== 'object' || !isFresh(saved.savedAt, now, DEVICE_RETENTION_DAYS)) return null;
   const contact = { ...BLANK_CONTACT };
-  for (const k of Object.keys(BLANK_CONTACT)) if (typeof saved[k] === 'string') contact[k] = saved[k];
+  for (const k of Object.keys(BLANK_CONTACT)) {
+    if (typeof saved[k] === 'string') contact[k] = saved[k].slice(0, MAX_LENGTH[k] ?? 100);
+  }
+  if (!CONTACT_CHANNELS.includes(contact.contactVia)) contact.contactVia = BLANK_CONTACT.contactVia;
   return contact;
 }
 

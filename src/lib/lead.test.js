@@ -51,6 +51,11 @@ describe('leadErrors', () => {
     expect(new URLSearchParams(leadBody(emailOnly, {})).get('contactVia')).toBe('email');
   });
 
+  it('limits field lengths', () => {
+    expect(leadErrors({ ...ok, details: 'x'.repeat(3001) })).toHaveProperty('details');
+    expect(leadErrors({ ...ok, name: 'x'.repeat(101) })).toHaveProperty('name');
+  });
+
   it('email contact needs an email', () => {
     expect(leadErrors({ ...ok, contactVia: 'email' })).toHaveProperty('email');
     expect(leadErrors({ ...ok, mobile: '', email: 'a@b.ph', contactVia: 'email' })).toEqual({});
@@ -84,6 +89,8 @@ describe('on-device storage', () => {
     expect(readSavedContact({ ...saved, savedAt: at(91) }, now)).toBeNull();
     expect(readSavedContact({ name: 'Ana' }, now)).toBeNull();
     expect(readSavedContact(null, now)).toBeNull();
+    expect(readSavedContact({ ...saved, contactVia: 'fax' }, now).contactVia).toBe('call');
+    expect(readSavedContact({ ...saved, name: 'x'.repeat(500) }, now).name).toHaveLength(100);
   });
 
   it('keeps only fresh sent marks, never old ones holding case text', () => {

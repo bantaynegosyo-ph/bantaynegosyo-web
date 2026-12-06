@@ -5,6 +5,7 @@ import { Button, Disclosure } from './ui.jsx';
 import { usePersistentState } from '../lib/usePersistentState.js';
 import {
   BLANK_CONTACT,
+  MAX_LENGTH,
   caseKey,
   CONTACT_KEY,
   contactViaFor,
@@ -77,7 +78,8 @@ function StickyPrompt({ targetRef }) {
           variant="gold"
           className="flex-1 sm:flex-none"
           onClick={() => {
-            targetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            targetRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
             targetRef.current?.querySelector('input:not([type=hidden])')?.focus({ preventScroll: true });
           }}
         >
@@ -149,16 +151,24 @@ export function LeadForm({ flowId, flowTitle, summary }) {
     setContact((prev) => ({ ...prev, [key]: e.target.value }));
   };
 
+  const sendingRef = useRef(false);
+  const failedRef = useRef(null);
+
   const submit = async (e) => {
     e.preventDefault();
+    // Guards a double tap that lands before the button re-renders as disabled.
+    if (sendingRef.current) return;
     const lead = { ...contact, details, consent, consentAt, botField };
     const found = leadErrors(lead);
     setErrors(found);
     const first = Object.keys(found)[0];
     if (first) {
+      // The error summary (role=alert) announces every problem; focus goes
+      // to the first field that needs fixing.
       document.getElementById(`${id}-${first}`)?.focus();
       return;
     }
+    sendingRef.current = true;
     setStatus('sending');
     try {
       const res = await fetch('/__forms.html', {
@@ -185,6 +195,10 @@ export function LeadForm({ flowId, flowTitle, summary }) {
       setStatus('idle');
     } catch {
       setStatus('failed');
+      // The button was disabled while sending, so focus moves to the message.
+      requestAnimationFrame(() => failedRef.current?.focus());
+    } finally {
+      sendingRef.current = false;
     }
   };
 
@@ -227,7 +241,13 @@ export function LeadForm({ flowId, flowTitle, summary }) {
       aria-labelledby={`${id}-title`}
       className="scroll-mt-6 rounded-3xl border-2 border-gold-600 bg-gold-50 p-5 sm:p-8"
     >
-      <form onSubmit={submit} noValidate name={LEAD_FORM_NAME} className="space-y-6">
+      <form
+        onSubmit={submit}
+        noValidate
+        name={LEAD_FORM_NAME}
+        aria-busy={status === 'sending'}
+        className="space-y-6"
+      >
         <input type="hidden" name="form-name" value={LEAD_FORM_NAME} />
         <div className="space-y-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-600 text-white" aria-hidden="true">
@@ -246,6 +266,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           <input
             id={`${id}-name`}
             name="name"
+            maxLength={MAX_LENGTH.name}
             autoComplete="name"
             value={contact.name}
             onChange={set('name')}
@@ -260,6 +281,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
             <input
               id={`${id}-mobile`}
               name="mobile"
+              maxLength={MAX_LENGTH.mobile}
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -276,6 +298,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
             <input
               id={`${id}-email`}
               name="email"
+              maxLength={MAX_LENGTH.email}
               type="email"
               autoComplete="email"
               value={contact.email}
@@ -304,7 +327,10 @@ export function LeadForm({ flowId, flowTitle, summary }) {
                   name="contactVia"
                   value={opt.value}
                   checked={contact.contactVia === opt.value}
-                  onChange={set('contactVia')}
+                  onChange={(e) => {
+                    setErrors((prev) => ({ ...prev, mobile: undefined, email: undefined }));
+                    setContact((prev) => ({ ...prev, contactVia: e.target.value }));
+                  }}
                   className="sr-only"
                 />
                 {opt.label}
@@ -313,10 +339,11 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           </div>
         </fieldset>
 
-        <Labeled id={`${id}-city`} label="City or municipality" hint="(optional)">
+        <Labeled id={`${id}-city`} label="City or municipality" hint="(optional)" error={errors.city}>
           <input
             id={`${id}-city`}
             name="city"
+            maxLength={MAX_LENGTH.city}
             autoComplete="address-level2"
             value={contact.city}
             onChange={set('city')}
@@ -324,13 +351,19 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           />
         </Labeled>
 
-        <Labeled id={`${id}-details`} label="About your case" hint="(filled in from your answers, edit freely)">
+        <Labeled id={`${id}-details`} label="About your case" hint="(filled in from your answers, edit freely)" error={errors.details}>
           <textarea
             id={`${id}-details`}
             name="details"
+            maxLength={MAX_LENGTH.details}
             rows={7}
             value={details}
-            onChange={(e) => setEdited(e.target.value)}
+            onChange={(e) => {
+              setErrors((prev) => ({ ...prev, details: undefined }));
+              setEdited(e.target.value);
+            }}
+            aria-invalid={!!errors.details}
+            aria-describedby={describedBy('details')}
             className={`${inputClass} py-3 leading-relaxed`}
           />
         </Labeled>
@@ -355,7 +388,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
                 setErrors((prev) => ({ ...prev, consent: undefined }));
               }}
               aria-invalid={!!errors.consent}
-              aria-describedby={[`${id}-privacy`, describedBy('consent')].filter(Boolean).join(' ')}
+              aria-describedby={[`${id}-privacy-short`, describedBy('consent')].filter(Boolean).join(' ')}
               className="mt-1 h-6 w-6 shrink-0 accent-civic-700"
             />
             <span>
@@ -363,6 +396,11 @@ export function LeadForm({ flowId, flowTitle, summary }) {
               case, as described in the privacy notice below.
             </span>
           </label>
+          <p id={`${id}-privacy-short`} className="px-1 text-sm leading-relaxed text-slate-600">
+            We use these details only to contact you about this case. They are stored with our host
+            Netlify in the US and deleted after {SERVER_RETENTION_DAYS} days, or sooner if you ask at{' '}
+            {PRIVACY.email}.
+          </p>
           {errors.consent && (
             <p id={`${id}-consent-error`} className="text-base font-medium text-red-800">
               {errors.consent}
@@ -446,8 +484,28 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           </Disclosure>
         </div>
 
+        {Object.values(errors).some(Boolean) && (
+          <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-800">
+            <p className="font-semibold">Please fix {Object.values(errors).filter(Boolean).length === 1 ? 'this' : 'these'} before sending:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {Object.entries(errors)
+                .filter(([, msg]) => msg)
+                .map(([key, msg]) => (
+                  <li key={key}>
+                    <a href={`#${id}-${key}`} className="underline underline-offset-2" onClick={(e) => {
+                      e.preventDefault();
+                      document.getElementById(`${id}-${key}`)?.focus();
+                    }}>
+                      {msg}
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )}
+
         {status === 'failed' && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-base font-medium text-red-800">
+          <p ref={failedRef} tabIndex={-1} role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-base font-medium text-red-800">
             We could not send your request. Please check your connection and try again.
           </p>
         )}

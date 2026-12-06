@@ -21,7 +21,15 @@ describe('lead alert email', () => {
 });
 
 describe('server-side check', () => {
-  const good = { name: 'Ana', mobile: '0917 123 4567', email: '', consent: 'yes', 'bot-field': '' };
+  const good = {
+    name: 'Ana',
+    mobile: '0917 123 4567',
+    email: '',
+    consent: 'yes',
+    consentVersion: '2026-12-06.2',
+    consentAt: '2026-12-06T10:00:00Z',
+    'bot-field': '',
+  };
   it('accepts a valid lead', () => expect(submissionProblems(good)).toEqual([]));
   it('rejects posts that skipped the browser checks', () => {
     expect(submissionProblems({ ...good, consent: 'no' })).toContain('no consent');
@@ -30,5 +38,15 @@ describe('server-side check', () => {
     expect(submissionProblems({ ...good, email: 'x' })).toContain('bad email');
     expect(submissionProblems({ ...good, name: ' ' })).toContain('no name');
     expect(submissionProblems(undefined)).toContain('no consent');
+    expect(submissionProblems({ ...good, consentAt: '' })).toContain('no consent time');
+    expect(submissionProblems({ ...good, consentVersion: '' })).toContain('no consent version');
+    expect(submissionProblems({ ...good, details: 'x'.repeat(3001) })).toContain('details too long');
+  });
+
+  it('keeps alert lines to one bounded line', () => {
+    const a = leadAlert({ data: { name: 'A\r\nBcc: x@y', city: 'c'.repeat(500), details: 'd'.repeat(5000) } });
+    expect(a.subject).not.toMatch(/[\r\n]/);
+    expect(a.text).toMatch(/City: c{200}\n/);
+    expect(a.text).not.toMatch(/d{3001}/);
   });
 });

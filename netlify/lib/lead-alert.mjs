@@ -17,6 +17,8 @@ const LINES = [
 // Server-side check of a "lead" submission. Browser checks can be skipped by
 // posting to the form directly, so the function re-checks before alerting.
 // Returns a list of problems; empty means the submission is acceptable.
+// Matches MAX_LENGTH in src/lib/lead.js, with room for the short fields.
+const MAX = { name: 100, mobile: 20, email: 254, city: 100, details: 3000, check: 100, outcome: 200, page: 100 };
 const PH_MOBILE = /^(\+?63|0)9\d{9}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -30,10 +32,20 @@ export function submissionProblems(data = {}) {
   if (mobile && !PH_MOBILE.test(mobile)) problems.push('bad mobile');
   if (email && !EMAIL.test(email)) problems.push('bad email');
   if (String(data['bot-field'] ?? '')) problems.push('honeypot filled');
+  if (!String(data.consentVersion ?? '').trim()) problems.push('no consent version');
+  if (!Number.isFinite(Date.parse(data.consentAt))) problems.push('no consent time');
+  for (const [key, max] of Object.entries(MAX)) {
+    if (String(data[key] ?? '').length > max) problems.push(`${key} too long`);
+  }
   return problems;
 }
 
-const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim();
+// One line, no control characters, at most 200 characters.
+const oneLine = (v) =>
+  String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .trim()
+    .slice(0, 200);
 
 export function leadAlert(payload) {
   const d = payload?.data ?? {};
@@ -45,7 +57,7 @@ export function leadAlert(payload) {
       ...lines,
       '',
       'About their case:',
-      String(d.details ?? '').trim() || '(empty)',
+      String(d.details ?? '').replace(/[^\S\n]+/g, ' ').trim().slice(0, 3000) || '(empty)',
       '',
       `Submission ${payload?.id ?? ''} received ${payload?.created_at ?? ''}.`,
       'It is deleted automatically after 365 days. Delete this email when you are done with the lead.',
