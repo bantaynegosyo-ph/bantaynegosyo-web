@@ -1,10 +1,9 @@
 // The browser side of anonymous wait-time reports: talks to /api/reports and
 // remembers, on this device only, the reports this visitor started (with the
 // secret token that lets only them finish it).
-import { REPORT_AGENCIES } from './report-options.js';
+import { REPORT_AGENCIES, REPORT_CONSENT_VERSION } from './report-options.js';
 
 export const MY_REPORTS_KEY = 'bn_wait_reports';
-export const CONSENT_VERSION = '2026-12-07';
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -59,11 +58,16 @@ async function post(body) {
 }
 
 export function startReport({ agency, place, service, complexity, submittedOn, website = '' }) {
-  return post({ action: 'start', consent: true, agency, place, service, complexity, submittedOn, website });
+  return post({ action: 'start', consent: true, consentVersion: REPORT_CONSENT_VERSION, agency, place, service, complexity, submittedOn, website });
 }
 
 export function finishReport(report, answer) {
   return post({ action: 'finish', id: report.id, token: report.token, ...answer });
+}
+
+// Deletes the report on the server. The caller then removes the local copy.
+export function deleteReport(report) {
+  return post({ action: 'delete', id: report.id, token: report.token });
 }
 
 export async function fetchReportTotals() {
@@ -92,5 +96,6 @@ export const errorMessage = (code) =>
     date_future: 'That date is in the future. Please check it.',
     date_before_submission: 'That date is before you handed in your requirements.',
     date: 'Please enter a full date.',
+    consent_outdated: 'This page is out of date. Please reload it and try again.',
     date_too_old: 'We only collect reports for requirements handed in within the last 18 months.',
   })[code] || 'We could not send this right now. Please try again later.';

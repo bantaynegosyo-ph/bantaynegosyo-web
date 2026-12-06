@@ -10,11 +10,22 @@ import { delayFlow } from './flows/delay.jsx';
 import { usePersistentState } from './lib/usePersistentState.js';
 import { getTodayIso } from './lib/engine.js';
 import { clearDeviceData } from './lib/privacy.js';
+import { MY_REPORTS_KEY } from './lib/reports-client.js';
 import { normalizeAnswers } from './lib/steps.js';
 import { hashFor, isUntouched, parseHash, resolveStep, resumeStep, RESULT } from './lib/routes.js';
 
 const FLOWS = { closure: closureFlow, loa: loaFlow, bfp: bfpFlow, delay: delayFlow };
 const FLOW_IDS = Object.keys(FLOWS);
+
+// True when this device holds wait-time reports shared from it.
+function hasSharedReports() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MY_REPORTS_KEY) || '[]');
+    return Array.isArray(saved) && saved.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 const readRoute = () => parseHash(window.location.hash, FLOW_IDS);
 
@@ -210,6 +221,12 @@ export default function App() {
           >
             Clear everything saved on this device
           </button>
+          {hasSharedReports() && (
+            <p className="text-sm">
+              This does not delete wait-time reports you already shared. To delete one, use "Delete my
+              report" on its card first, because clearing also removes the code that lets you do it.
+            </p>
+          )}
         </div>
       </footer>
     </div>

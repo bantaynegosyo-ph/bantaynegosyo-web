@@ -76,3 +76,12 @@ export function officeLabel(agency, place) {
   if (agency === 'BFP') return `${city} fire station`;
   return city;
 }
+
+// Version of the wait-time report notice. Bump it whenever the notice text
+// changes: the server only accepts reports made under the current notice and
+// stores the version with each report.
+export const REPORT_CONSENT_VERSION = '2026-12-07.2';
+// Raw reports are deleted this many months after the date requirements were
+// last handed in. Daily rate-limit rows are deleted after this many days.
+export const REPORT_RETENTION_MONTHS = 24;
+export const REPORT_LIMIT_RETENTION_DAYS = 2;

@@ -5,6 +5,7 @@
 import {
   REPORT_AGENCIES,
   REPORT_COMPLEXITIES,
+  REPORT_CONSENT_VERSION,
   REPORT_MAX_AGE_DAYS,
   REPORT_MIN_CONFIRMED,
   REPORT_MIN_FINISHED,
@@ -28,6 +29,7 @@ export function checkStart(body, todayIso) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'bad_request' };
   if (body.website) return { ok: false, error: 'spam' }; // honeypot field, hidden from people
   if (body.consent !== true) return { ok: false, error: 'consent_required' };
+  if (body.consentVersion !== REPORT_CONSENT_VERSION) return { ok: false, error: 'consent_outdated' };
   const { agency, place, service, complexity, submittedOn } = body;
   if (!(agency in REPORT_AGENCIES)) return { ok: false, error: 'agency' };
   if (!REPORT_PLACES.some((p) => p.id === place)) return { ok: false, error: 'place' };
@@ -36,7 +38,7 @@ export function checkStart(body, todayIso) {
   if (!isDate(submittedOn)) return { ok: false, error: 'date' };
   if (submittedOn > todayIso) return { ok: false, error: 'date_future' };
   if (daysBetween(submittedOn, todayIso) > REPORT_MAX_AGE_DAYS) return { ok: false, error: 'date_too_old' };
-  return { ok: true, value: { agency, place, service, complexity, submittedOn } };
+  return { ok: true, value: { agency, place, service, complexity, submittedOn, consentVersion: REPORT_CONSENT_VERSION } };
 }
 
 // Checks a follow-up answer against the stored report.

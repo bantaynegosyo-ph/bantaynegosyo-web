@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { CheckCircle2, Users } from 'lucide-react';
 import { Button, DateField, Disclosure } from './ui.jsx';
 import { REPORT_PLACES, REPORT_SERVICES, officeLabel, serviceName } from '../lib/report-options.js';
-import { checkAnswerDate, errorMessage, finishReport, startReport } from '../lib/reports-client.js';
+import { checkAnswerDate, deleteReport, errorMessage, finishReport, startReport } from '../lib/reports-client.js';
 import { formatDate } from '../lib/format.js';
 import { addWorkingDays } from '../lib/engine.js';
 import { usePersistentState } from '../lib/usePersistentState.js';
@@ -19,29 +19,79 @@ export function ReportPrivacyNotice() {
       <div className="space-y-2 text-base text-slate-700">
         <p>
           <strong>What we keep:</strong> the type of office, the city, the service, the request type,
-          the date you handed in complete requirements, and later the date it was released. Nothing
-          else: no name, phone, email, TIN or reference number.
+          the date you handed in complete requirements, and later, if you tell us, the release date
+          or what happened. We do not ask for your name, phone, email, TIN, reference number or
+          anything else you typed in this check. Those stay on this device.
         </p>
         <p>
           <strong>Why:</strong> to show other business owners how long offices really take, next to
-          the official deadline. We publish only totals, and only once an office has at least 10
-          finished reports.
+          the official deadline. We publish only totals per office and service, and show a figure only
+          once there are at least 10 finished reports, 3 of them confirmed. Totals use the last 12
+          months of reports.
         </p>
         <p>
-          <strong>Who sees it:</strong> the totals are public. We may share the same anonymous totals
-          with the Anti-Red Tape Authority (ARTA).
+          <strong>Who sees it:</strong> the totals are public. We may share the same anonymous totals,
+          never single reports, with the Anti-Red Tape Authority (ARTA). Raw reports can be seen only
+          by the people who run the site and by our hosting provider, which stores the database.
         </p>
         <p>
-          <strong>How long:</strong> raw reports are deleted after 24 months. The site keeps a random
-          code on this device so that only you can update your report. Clearing your browser data
-          removes it.
+          <strong>How long:</strong> each report is deleted 24 months after the date you last handed
+          in requirements. To limit spam we keep a scrambled, daily-changing code made from your
+          internet address, and delete it after 2 days. Our hosting provider may keep backup copies
+          for its own backup period.
         </p>
         <p>
-          Your other answers in this check never leave your device. Processed under the Data Privacy
-          Act of 2012 (RA 10173).
+          <strong>On this device:</strong> the site keeps your report and a random code. Anyone with
+          that code, which is only on this device, can update or delete the report. You can delete
+          your report any time with the "Delete my report" button. Clearing your browser data removes
+          only the copy on this device and stops the follow-up questions. It does not delete the
+          report we already have.
         </p>
+        <p>Processed under the Data Privacy Act of 2012 (RA 10173).</p>
       </div>
     </Disclosure>
+  );
+}
+
+// Deletes a report on the server, then the copy on this device.
+function DeleteReportButton({ report, onDeleted }) {
+  const [state, setState] = useState('idle'); // idle | confirm | sending | error
+  if (state === 'confirm' || state === 'sending') {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-base text-slate-900">Delete this report for good?</span>
+        <Button
+          variant="secondary"
+          disabled={state === 'sending'}
+          onClick={async () => {
+            setState('sending');
+            try {
+              await deleteReport(report);
+              onDeleted(report);
+            } catch {
+              setState('error');
+            }
+          }}
+        >
+          {state === 'sending' ? 'Deleting…' : 'Yes, delete it'}
+        </Button>
+        <Button variant="ghost" onClick={() => setState('idle')}>
+          Keep it
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <Button variant="ghost" onClick={() => setState('confirm')}>
+        Delete my report
+      </Button>
+      {state === 'error' && (
+        <p role="alert" className="text-base font-semibold text-red-700">
+          {errorMessage()}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -74,6 +124,16 @@ export function WaitReportCard({ filing, deadline }) {
             {officeLabel(r.agency, r.place)} is counted. When you come back after{' '}
             {formatDate(r.deadline)}, we will ask if you got it.
           </p>
+          {r.id && (
+            <DeleteReportButton
+              report={r}
+              onDeleted={(gone) => {
+                setMyReports((prev) => prev.filter((x) => x.id !== gone.id));
+                setConsent(false);
+                setState({ status: 'deleted' });
+              }}
+            />
+          )}
         </div>
       </div>
     );
@@ -187,6 +247,11 @@ export function WaitReportCard({ filing, deadline }) {
           {state.message}
         </p>
       )}
+      {state.status === 'deleted' && (
+        <p role="status" className="text-base font-semibold text-slate-900">
+          Your report was deleted.
+        </p>
+      )}
 
       <Button onClick={submit} disabled={!ready}>
         {state.status === 'sending' ? 'Sending…' : 'Share anonymously'}
@@ -208,6 +273,7 @@ export function WaitReportFollowUps({ today }) {
           report={r}
           today={today}
           onUpdate={(next) => setMyReports((prev) => prev.map((x) => (x.id === next.id ? next : x)))}
+          onDelete={(gone) => setMyReports((prev) => prev.filter((x) => x.id !== gone.id))}
         />
       ))}
     </div>
@@ -215,7 +281,7 @@ export function WaitReportFollowUps({ today }) {
 }
 
 // "Did you get it?" prompt on the home page, for reports past their deadline.
-function WaitReportFollowUp({ report, today, onUpdate }) {
+function WaitReportFollowUp({ report, today, onUpdate, onDelete }) {
   const uid = useId();
   const [mode, setMode] = useState(null); // 'released' | 'more_docs'
   const [date, setDate] = useState('');
@@ -288,6 +354,8 @@ function WaitReportFollowUp({ report, today, onUpdate }) {
           </Button>
         </div>
       )}
+
+      <DeleteReportButton report={report} onDeleted={onDelete} />
 
       {state.status === 'error' && (
         <p role="alert" className="text-base font-semibold text-red-700">

@@ -2,12 +2,12 @@
 //   GET  /api/reports                 -> totals that are safe to publish
 //   POST /api/reports {action:"start"}  -> stores a new report, returns { id, token }
 //   POST /api/reports {action:"finish"} -> updates a report, given its id and token
+//   POST /api/reports {action:"delete"} -> deletes a report, given its id and token
 // Nothing personal is stored. See netlify/database/migrations for the schema.
 import { createHash, randomBytes } from 'node:crypto';
 import { getDatabase } from '@netlify/database';
 import { checkFinish, checkStart, summarize } from '../lib/reports.mjs';
 
-const CONSENT_VERSION = '2026-12-07';
 const MAX_STARTS_PER_DAY = 10;
 // Fallback when REPORT_HASH_SALT is not set: random per function instance,
 // so the daily limit still works within an instance but hashes can't be linked.
@@ -69,15 +69,20 @@ export default async (req, context) => {
     const token = randomBytes(24).toString('base64url');
     const [row] = await db.sql`
       INSERT INTO wait_reports (token_hash, agency, place, service, complexity, submitted_on, consent_version)
-      VALUES (${sha256(token)}, ${v.agency}, ${v.place}, ${v.service}, ${v.complexity}, ${v.submittedOn}, ${CONSENT_VERSION})
+      VALUES (${sha256(token)}, ${v.agency}, ${v.place}, ${v.service}, ${v.complexity}, ${v.submittedOn}, ${v.consentVersion})
       RETURNING id`;
     return json({ id: row.id, token }, 201);
   }
 
-  if (body?.action === 'finish') {
+  if (body?.action === 'finish' || body?.action === 'delete') {
     const { id, token } = body;
     if (typeof id !== 'string' || typeof token !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) {
       return json({ error: 'not_found' }, 404);
+    }
+    if (body.action === 'delete') {
+      const gone = await db.sql`DELETE FROM wait_reports WHERE id = ${id} AND token_hash = ${sha256(token)} RETURNING 1`;
+      // Already gone counts as done, so a retry after a lost reply still works.
+      return json({ ok: true, deleted: gone.length });
     }
     const [report] = await db.sql`
       SELECT id, status, to_char(submitted_on, 'YYYY-MM-DD') AS "submittedOn"

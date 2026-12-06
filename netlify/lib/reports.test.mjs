@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { checkFinish, checkStart, summarize } from './reports.mjs';
 import { reportsToFollowUp } from '../../src/lib/reports-client.js';
+import { REPORT_CONSENT_VERSION } from '../../src/lib/report-options.js';
 
 const TODAY = '2026-12-07';
 const good = {
   action: 'start',
   consent: true,
+  consentVersion: REPORT_CONSENT_VERSION,
   agency: 'LGU',
   place: 'ncr-las-pinas',
   service: 'lgu-permit-renewal',
@@ -18,12 +20,13 @@ describe('starting a report', () => {
     const r = checkStart({ ...good, name: 'Juan', note: 'the officer asked for a bribe' }, TODAY);
     expect(r).toEqual({
       ok: true,
-      value: { agency: 'LGU', place: 'ncr-las-pinas', service: 'lgu-permit-renewal', complexity: 'SIMPLE', submittedOn: '2026-11-16' },
+      value: { agency: 'LGU', place: 'ncr-las-pinas', service: 'lgu-permit-renewal', complexity: 'SIMPLE', submittedOn: '2026-11-16', consentVersion: REPORT_CONSENT_VERSION },
     });
   });
 
   it('needs consent', () => {
     expect(checkStart({ ...good, consent: false }, TODAY).error).toBe('consent_required');
+    expect(checkStart({ ...good, consentVersion: '2020-01-01' }, TODAY).error).toBe('consent_outdated');
   });
 
   it('rejects anything outside the fixed lists', () => {
