@@ -4,7 +4,16 @@ import { closureFlow } from '../flows/closure.jsx';
 import { loaFlow } from '../flows/loa.jsx';
 import { bfpFlow } from '../flows/bfp.jsx';
 import { delayFlow } from '../flows/delay.jsx';
-import { LEAD_FIELDS, leadBody, leadErrors, leadSummary } from './lead.js';
+import {
+  caseKey,
+  LEAD_FIELDS,
+  leadBody,
+  leadErrors,
+  leadSummary,
+  privacyPlaceholders,
+  readSavedContact,
+  readSentMarks,
+} from './lead.js';
 
 const TODAY = '2026-12-06';
 const ok = { name: 'Ana', mobile: '0917 123 4567', email: '', contactVia: 'call', city: '', details: 'x', consent: true };
@@ -61,5 +70,45 @@ describe('leadBody', () => {
     const html = readFileSync(new URL('../../public/__forms.html', import.meta.url), 'utf8');
     const names = [...html.matchAll(/<(?:input|textarea)[^>]*name="([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== 'lead');
     expect(names.sort()).toEqual(['form-name', 'bot-field', ...LEAD_FIELDS].sort());
+  });
+});
+
+describe('on-device storage', () => {
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const day = 24 * 60 * 60 * 1000;
+  const at = (daysAgo) => new Date(now - daysAgo * day).toISOString();
+
+  it('reads saved contact details only while fresh', () => {
+    const saved = { name: 'Ana', mobile: '09171234567', email: 5, savedAt: at(10) };
+    expect(readSavedContact(saved, now)).toMatchObject({ name: 'Ana', mobile: '09171234567', email: '' });
+    expect(readSavedContact({ ...saved, savedAt: at(91) }, now)).toBeNull();
+    expect(readSavedContact({ name: 'Ana' }, now)).toBeNull();
+    expect(readSavedContact(null, now)).toBeNull();
+  });
+
+  it('keeps only fresh sent marks, never old ones holding case text', () => {
+    const marks = readSentMarks(
+      {
+        closure: { at: at(1), caseKey: 'abc' },
+        loa: { at: at(100), caseKey: 'def' },
+        bfp: { at: at(1), summary: 'full case text' },
+        delay: '2026-01-01',
+      },
+      now
+    );
+    expect(Object.keys(marks)).toEqual(['closure']);
+  });
+
+  it('fingerprints the case without keeping its text', () => {
+    expect(caseKey('a')).toBe(caseKey('a'));
+    expect(caseKey('a')).not.toBe(caseKey('b'));
+    expect(caseKey('Form 2551Q ₱19,500')).not.toMatch(/2551Q/);
+  });
+});
+
+describe('privacy placeholders', () => {
+  it('lists unfilled placeholders', () => {
+    expect(privacyPlaceholders({ controller: '[ORG]', email: 'dpo@x.ph' })).toEqual(['controller']);
+    expect(privacyPlaceholders({ controller: 'Acme Inc.', email: 'dpo@x.ph' })).toEqual([]);
   });
 });

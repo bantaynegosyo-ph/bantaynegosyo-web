@@ -10,9 +10,19 @@ import {
 import { formatDate, peso } from './format.js';
 
 export const LEAD_FORM_NAME = 'lead';
+
+export {
+  CONTACT_KEY,
+  DEVICE_RETENTION_DAYS,
+  PRIVACY,
+  privacyPlaceholders,
+  SENT_KEY,
+  SERVER_RETENTION_DAYS,
+} from './privacy.js';
+import { DEVICE_RETENTION_DAYS } from './privacy.js';
 // Bump when the consent wording in LeadForm.jsx changes, so each submission
 // records which notice the person agreed to.
-export const CONSENT_VERSION = '2026-12-06';
+export const CONSENT_VERSION = '2026-12-06.2';
 
 // Every field the form can send. public/__forms.html must list the same names.
 export const LEAD_FIELDS = [
@@ -26,6 +36,7 @@ export const LEAD_FIELDS = [
   'outcome',
   'consent',
   'consentVersion',
+  'consentAt',
   'page',
 ];
 
@@ -147,8 +158,47 @@ export function leadBody(lead, extra) {
     details: lead.details.trim(),
     consent: lead.consent ? 'yes' : 'no',
     consentVersion: CONSENT_VERSION,
+    consentAt: lead.consentAt ?? '',
     ...extra,
   };
   for (const key of LEAD_FIELDS) body.set(key, values[key] ?? '');
   return body.toString();
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isFresh = (iso, now, days) => {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && t <= now + DAY_MS && now - t < days * DAY_MS;
+};
+
+export const BLANK_CONTACT = { name: '', mobile: '', email: '', contactVia: 'call', city: '' };
+
+// Contact details saved on this device, or null when none were saved, they
+// are malformed, or they are older than DEVICE_RETENTION_DAYS.
+export function readSavedContact(saved, now = Date.now()) {
+  if (!saved || typeof saved !== 'object' || !isFresh(saved.savedAt, now, DEVICE_RETENTION_DAYS)) return null;
+  const contact = { ...BLANK_CONTACT };
+  for (const k of Object.keys(BLANK_CONTACT)) if (typeof saved[k] === 'string') contact[k] = saved[k];
+  return contact;
+}
+
+// "Already sent" marks, keeping only fresh ones in the current shape.
+export function readSentMarks(saved, now = Date.now()) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+  return Object.fromEntries(
+    Object.entries(saved).filter(
+      ([, v]) => v && typeof v.caseKey === 'string' && isFresh(v.at, now, DEVICE_RETENTION_DAYS)
+    )
+  );
+}
+
+// A short fingerprint of the case summary, so the device remembers which case
+// was sent without keeping the case text itself (FNV-1a, 32 bit).
+export function caseKey(text) {
+  let h = 0x811c9dc5;
+  for (const ch of String(text)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
 }

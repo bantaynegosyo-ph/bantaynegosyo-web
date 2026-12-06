@@ -1,0 +1,45 @@
+# Deletes lead form submissions on Netlify once they are older than the
+# retention period in the privacy notice (SERVER_RETENTION_DAYS in
+# src/lib/lead.js). Needs two repository secrets:
+#   NETLIFY_AUTH_TOKEN  a Netlify personal access token
+#   NETLIFY_SITE_ID     the site's API ID (Site configuration > General)
+# Until both are set the job skips itself.
+name: Lead retention
+
+on:
+  schedule:
+    - cron: '0 2 * * 1' # Mondays, 10:00 AM Philippine time
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what would be deleted without deleting
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lead-retention
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.NETLIFY_AUTH_TOKEN != '' && env.NETLIFY_SITE_ID != ''
+      - uses: actions/setup-node@v4
+        if: env.NETLIFY_AUTH_TOKEN != '' && env.NETLIFY_SITE_ID != ''
+        with:
+          node-version: 22
+      - name: Delete expired submissions
+        if: env.NETLIFY_AUTH_TOKEN != '' && env.NETLIFY_SITE_ID != ''
+        run: node scripts/lead-retention/purge.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Secrets missing
+        if: env.NETLIFY_AUTH_TOKEN == '' || env.NETLIFY_SITE_ID == ''
+        run: echo "::warning::Lead retention is not running. Add NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID as repository secrets."

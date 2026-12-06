@@ -3,7 +3,22 @@ import { createPortal } from 'react-dom';
 import { ArrowDown, CheckCircle2, MessageCircleQuestion, ShieldCheck, X } from 'lucide-react';
 import { Button, Disclosure } from './ui.jsx';
 import { usePersistentState } from '../lib/usePersistentState.js';
-import { contactViaFor, LEAD_FORM_NAME, leadBody, leadErrors, normalizeMobile } from '../lib/lead.js';
+import {
+  BLANK_CONTACT,
+  caseKey,
+  CONTACT_KEY,
+  contactViaFor,
+  DEVICE_RETENTION_DAYS,
+  LEAD_FORM_NAME,
+  leadBody,
+  leadErrors,
+  normalizeMobile,
+  PRIVACY,
+  readSavedContact,
+  readSentMarks,
+  SENT_KEY,
+  SERVER_RETENTION_DAYS,
+} from '../lib/lead.js';
 
 const CONTACT_VIA = [
   { value: 'call', label: 'Call', reach: 'call you' },
@@ -11,8 +26,6 @@ const CONTACT_VIA = [
   { value: 'viber', label: 'Viber', reach: 'message you on Viber' },
   { value: 'email', label: 'Email', reach: 'email you' },
 ];
-
-const BLANK_CONTACT = { name: '', mobile: '', email: '', contactVia: 'call', city: '' };
 
 const inputClass =
   'block w-full min-h-14 rounded-xl border-2 border-slate-300 bg-white px-4 text-lg text-slate-900 placeholder:text-slate-400 focus:border-civic-700 focus:outline-none';
@@ -85,17 +98,32 @@ function StickyPrompt({ targetRef }) {
   );
 }
 
+function readStorage(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage blocked (private mode): nothing is kept, which is fine.
+  }
+}
+
 export function LeadForm({ flowId, flowTitle, summary }) {
   const anchorRef = useRef(null);
-  const [contact, setContact] = usePersistentState('bn_v2_contact', BLANK_CONTACT, (saved) => ({
-    ...BLANK_CONTACT,
-    ...Object.fromEntries(
-      Object.entries(saved ?? {}).filter(([k, v]) => k in BLANK_CONTACT && typeof v === 'string')
-    ),
-  }));
-  const [sent, setSent] = usePersistentState('bn_v2_leads_sent', {}, (saved) =>
-    saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
-  );
+  // Contact details are kept in memory only. They are written to this device
+  // only if the person ticks "Remember", and only when the request is sent.
+  const [saved, setSaved] = useState(() => readSavedContact(readStorage(CONTACT_KEY)));
+  const [contact, setContact] = useState(() => saved ?? BLANK_CONTACT);
+  const [remember, setRemember] = useState(() => !!saved);
+  const [sent, setSent] = usePersistentState(SENT_KEY, {}, (v) => readSentMarks(v));
+  const [consentAt, setConsentAt] = useState('');
   // null means "not edited yet", so the text keeps following the latest answers.
   const [edited, setEdited] = useState(null);
   const [consent, setConsent] = useState(false);
@@ -108,7 +136,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
 
   // A request counts as sent for these answers only: after the case changes
   // (new answers or a restarted check) the form comes back.
-  const isSent = !!sent[flowId] && sent[flowId].summary === summary.details;
+  const isSent = sent[flowId]?.caseKey === caseKey(summary.details);
   const [justSent, setJustSent] = useState(false);
 
   // Move focus to the thank-you note right after sending, not on later visits.
@@ -123,7 +151,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    const lead = { ...contact, details, consent, botField };
+    const lead = { ...contact, details, consent, consentAt, botField };
     const found = leadErrors(lead);
     setErrors(found);
     const first = Object.keys(found)[0];
@@ -139,8 +167,20 @@ export function LeadForm({ flowId, flowTitle, summary }) {
         body: leadBody(lead, { check: flowTitle, outcome: summary.outcome, page: window.location.hash }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setContact((prev) => ({ ...prev, contactVia: contactViaFor(lead) }));
-      setSent((prev) => ({ ...prev, [flowId]: { at: new Date().toISOString(), summary: summary.details } }));
+      const contactVia = contactViaFor(lead);
+      setContact((prev) => ({ ...prev, contactVia }));
+      if (remember) {
+        const next = { ...contact, mobile: normalizeMobile(contact.mobile), contactVia, savedAt: new Date().toISOString() };
+        writeStorage(CONTACT_KEY, next);
+        setSaved(readSavedContact(next));
+      } else {
+        writeStorage(CONTACT_KEY, null);
+        setSaved(null);
+      }
+      setSent((prev) => ({
+        ...prev,
+        [flowId]: { at: new Date().toISOString(), caseKey: caseKey(summary.details), contactVia },
+      }));
       setJustSent(true);
       setStatus('idle');
     } catch {
@@ -161,7 +201,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           <div className="space-y-2">
             <h2 className="text-xl font-bold text-emerald-950">Thank you, we got your request</h2>
             <p className="text-base leading-relaxed text-emerald-950">
-              We will {CONTACT_VIA.find((c) => c.value === contact.contactVia)?.reach ?? 'contact you'} soon. Keep your papers ready.
+              We will {CONTACT_VIA.find((c) => c.value === sent[flowId].contactVia)?.reach ?? 'contact you'} soon. Keep your papers ready.
             </p>
             <button
               type="button"
@@ -311,6 +351,7 @@ export function LeadForm({ flowId, flowTitle, summary }) {
               checked={consent}
               onChange={(e) => {
                 setConsent(e.target.checked);
+                setConsentAt(e.target.checked ? new Date().toISOString() : '');
                 setErrors((prev) => ({ ...prev, consent: undefined }));
               }}
               aria-invalid={!!errors.consent}
@@ -318,8 +359,8 @@ export function LeadForm({ flowId, flowTitle, summary }) {
               className="mt-1 h-6 w-6 shrink-0 accent-civic-700"
             />
             <span>
-              I agree that BantayNegosyo.ph may keep the details above and contact me about this case, as
-              described in the privacy notice below.
+              I agree that {PRIVACY.controller} may keep the details above and contact me about this
+              case, as described in the privacy notice below.
             </span>
           </label>
           {errors.consent && (
@@ -329,31 +370,76 @@ export function LeadForm({ flowId, flowTitle, summary }) {
           )}
         </div>
 
+        <div className="space-y-2">
+          <label className="flex cursor-pointer gap-3 p-1 text-base leading-relaxed text-slate-700">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="mt-1 h-6 w-6 shrink-0 accent-civic-700"
+            />
+            <span>
+              Remember my contact details on this device for {DEVICE_RETENTION_DAYS} days, so I do not
+              retype them. Leave this off on a shared phone or computer.
+            </span>
+          </label>
+          {saved && (
+            <button
+              type="button"
+              onClick={() => {
+                writeStorage(CONTACT_KEY, null);
+                writeStorage(SENT_KEY, null);
+                setSaved(null);
+                setRemember(false);
+                setContact(BLANK_CONTACT);
+                setSent({});
+              }}
+              className="min-h-11 px-1 text-base font-semibold text-civic-700 underline underline-offset-4 cursor-pointer"
+            >
+              Forget my saved contact details
+            </button>
+          )}
+        </div>
+
         <div id={`${id}-privacy`}>
           <Disclosure summary="Privacy notice (Data Privacy Act of 2012)">
             <div className="space-y-3 text-base leading-relaxed text-slate-700">
               <p>
+                <strong className="text-slate-900">Who is responsible:</strong> {PRIVACY.controller}, which
+                runs BantayNegosyo.ph. Privacy questions and requests: {PRIVACY.email}.
+              </p>
+              <p>
                 <strong className="text-slate-900">What we collect:</strong> only what you send in this
                 form: your name, mobile number, email, how to reach you, city, the case details text, which
-                check you used and its result. Your other answers stay on this device and are not sent.
+                check you used and its result, and when you ticked the consent box. Anything you type into
+                the case details box is sent too, so leave out what you do not want to share.
               </p>
               <p>
                 <strong className="text-slate-900">Why:</strong> to contact you about this case and offer
                 help with it. We do not sell your details or use them for unrelated advertising.
               </p>
               <p>
-                <strong className="text-slate-900">Who sees it:</strong> the BantayNegosyo.ph team, and
-                our form host Netlify, which stores submissions for us.
+                <strong className="text-slate-900">Who sees it:</strong> our team, and Netlify, Inc., a US
+                company that hosts this site and stores form submissions for us as our service provider,
+                so your details are stored outside the Philippines.
               </p>
               <p>
-                <strong className="text-slate-900">How long:</strong> up to 1 year after we last talk with
-                you, then it is deleted.
+                <strong className="text-slate-900">How long:</strong> submissions are deleted automatically
+                {' '}{SERVER_RETENTION_DAYS} days after you send them, or sooner if you ask.
+              </p>
+              <p>
+                <strong className="text-slate-900">On this device:</strong> your answers to the checks are
+                saved only in this browser so you can continue later, and are not sent unless you include
+                them above. Your contact details are saved here only if you tick “Remember”, for{' '}
+                {DEVICE_RETENTION_DAYS} days. A note that you sent a request (without its content) is kept
+                for {DEVICE_RETENTION_DAYS} days. You can erase all of it with “Clear everything saved on
+                this device” at the bottom of the page.
               </p>
               <p>
                 <strong className="text-slate-900">Your rights:</strong> under Republic Act No. 10173 you may
-                ask to see, correct or delete your details, or withdraw this consent at any time. Just tell
-                us when we contact you, or send this form again saying so. You may also complain to the
-                National Privacy Commission (privacy.gov.ph).
+                ask to see, correct or delete your details, or withdraw this consent at any time, by writing
+                to {PRIVACY.email}. You may also complain to the National Privacy Commission
+                (privacy.gov.ph).
               </p>
               <p>Sending this form is optional. Your free result above does not depend on it.</p>
             </div>

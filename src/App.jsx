@@ -196,6 +196,23 @@ export default function App() {
             Based on RA 11032, RA 11976, RA 9514 and BIR issuances. This is self-help information,
             not legal advice. For your specific case, talk to an accountant or lawyer.
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                Object.keys(localStorage)
+                  .filter((k) => k.startsWith('bn_'))
+                  .forEach((k) => localStorage.removeItem(k));
+              } catch {
+                // Storage blocked: nothing was saved.
+              }
+              window.location.hash = '#/';
+              window.location.reload();
+            }}
+            className="min-h-11 text-sm font-semibold text-civic-700 underline underline-offset-4 cursor-pointer"
+          >
+            Clear everything saved on this device
+          </button>
         </div>
       </footer>
     </div>
