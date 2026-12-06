@@ -14,7 +14,8 @@ After you check a rule set against its sources, set `lastVerified` and `verified
 Every result screen has a "Get help with this case" form, sent to Netlify Forms (`lead`, registered in `public/__forms.html`).
 
 - **Before launch:** set the controller's name and privacy email in `PRIVACY` in `src/lib/privacy.js`. `npm run build` warns until both are set.
-- **Retention on Netlify:** `.github/workflows/lead-retention.yml` deletes submissions older than `SERVER_RETENTION_DAYS` (365) every Monday. Add the repository secrets `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID` to turn it on; run it by hand from the Actions tab (dry run by default). Locally: `node scripts/lead-retention/purge.mjs --dry-run`.
+- **Lead alerts:** `netlify/functions/submission-created.mjs` emails each new lead through Resend. Set the Netlify environment variables `RESEND_API_KEY` (secret, sending-only), `LEAD_ALERT_TO` and `LEAD_ALERT_FROM`; until then it logs a warning and sends nothing.
+- **Retention on Netlify:** `netlify/functions/lead-retention.mjs` runs weekly and deletes submissions older than `SERVER_RETENTION_DAYS` (365). Set the secret environment variable `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) to turn it on. Check by hand with `NETLIFY_AUTH_TOKEN=... NETLIFY_SITE_ID=... node scripts/lead-retention/purge.mjs --dry-run`.
 - **A deletion or access request:** find the person under Forms > lead in Netlify, export or delete their submission there, and reply from the privacy email.
 - **On the visitor's device:** check answers (`bn_v2_<check>`), contact details only if the visitor ticks "Remember" (`bn_v2_contact`, 90 days), and a fingerprint of each sent case without its text (`bn_v2_leads_sent`, 90 days). "Clear everything saved on this device" in the footer removes all of it.
 - If the consent or privacy wording changes, bump `CONSENT_VERSION` in `src/lib/lead.js`. Each submission carries it plus `consentAt`, the time the box was ticked.
