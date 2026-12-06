@@ -107,8 +107,8 @@ export function Home({ inProgress, onStart, onResume, onExample }) {
           <Lock className="mt-1 h-5 w-5 shrink-0 text-civic-700" aria-hidden="true" />
           <span>
             <strong className="font-semibold text-slate-900">Your answers stay on this device.</strong>{' '}
-            Nothing you type is sent to us or to any government office, unless you choose to share an
-            anonymous wait-time report. No sign-up needed.
+            Nothing you type is sent to us or to any government office, unless you choose to ask our team
+            for help or share an anonymous wait-time report. No sign-up needed.
           </span>
         </p>
         <div className="text-base text-slate-600">

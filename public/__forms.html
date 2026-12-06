@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  Netlify Forms registers forms by reading built HTML at deploy time. The lead
+  form is drawn by React, so this hidden copy registers it. Field names must
+  match LEAD_FIELDS in src/lib/lead.js exactly; the app POSTs here.
+-->
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Forms</title><meta name="robots" content="noindex" /></head>
+  <body>
+    <form name="lead" data-netlify="true" netlify-honeypot="bot-field" hidden>
+      <input type="hidden" name="form-name" value="lead" />
+      <input name="name" type="text" />
+      <input name="mobile" type="tel" />
+      <input name="email" type="email" />
+      <input name="contactVia" type="text" />
+      <input name="city" type="text" />
+      <textarea name="details"></textarea>
+      <input name="check" type="text" />
+      <input name="outcome" type="text" />
+      <input name="consent" type="text" />
+      <input name="consentVersion" type="text" />
+      <input name="consentAt" type="text" />
+      <input name="page" type="text" />
+      <input name="bot-field" />
+    </form>
+  </body>
+</html>
