@@ -140,6 +140,24 @@ export const RULE_SOURCES = [
     ],
   },
   {
+    id: 'office-deadlines',
+    name: 'Official processing times on the Offices page (Citizen\'s Charters)',
+    usedBy: ['OFFICE_DEADLINES and LEGAL_MAXIMUM in src/lib/office-deadlines.js', 'Offices page'],
+    addedOn: '2026-12-06',
+    lastVerified: null,
+    verifiedBy: null,
+    sources: [
+      'RA 11032, Sec. 6 and 9',
+      'BIR Citizen\'s Charter, 2026 edition',
+      'BIR RMC No. 47-2026',
+      'Quezon City BPLD Citizen\'s Charter',
+      'Municipality of Angono Citizen\'s Charter (BFP FSIC for business permit)',
+    ],
+    // Citizen's Charter and processing-time issuances are already watched
+    // under arta-processing-limits; these catch permit-specific ones.
+    watch: ['business permits?', '\\bBPL[OD]\\b', 'business one[- ]stop shop'],
+  },
+  {
     id: 'ph-holidays',
     name: 'Philippine regular holidays and special non-working days',
     usedBy: ['PH_NON_WORKING_DAYS (every working-day count)'],

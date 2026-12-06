@@ -95,7 +95,7 @@ export function Home({ inProgress, onStart, onResume, onExample }) {
         className="flex min-h-14 items-center gap-3 text-lg font-semibold text-civic-700 underline-offset-4 hover:underline"
       >
         <MapPin className="h-5 w-5" aria-hidden="true" />
-        See how long government offices usually take
+        See how long government offices should take
       </a>
 
       <div className="space-y-4 rounded-2xl bg-slate-50 p-5">
