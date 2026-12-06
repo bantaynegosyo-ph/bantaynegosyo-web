@@ -1,0 +1,5 @@
+# Build settings stay in the Netlify UI. This file only configures Functions.
+[functions]
+  # esbuild bundles the shared app code the reports function imports
+  # (src/lib/engine.js and its holiday JSON).
+  node_bundler = "esbuild"

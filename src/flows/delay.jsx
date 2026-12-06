@@ -11,6 +11,8 @@ import {
 import { formatDate } from '../lib/format.js';
 import { Callout, Letter, NextSteps, Section } from '../components/ui.jsx';
 import { ResultHeading } from './shared.jsx';
+import { WaitReportCard } from '../components/WaitReport.jsx';
+import { isUntouched } from '../lib/routes.js';
 
 const DAYS_BY_COMPLEXITY = { SIMPLE: 3, COMPLEX: 7, HIGHLY_TECHNICAL: 20 };
 
@@ -171,6 +173,11 @@ function Result({ answers, today, headingRef }) {
           The office must tell you in writing, once, everything that is missing. The count restarts
           only after you hand in the complete requirements.
         </Callout>
+      )}
+
+      {/* The sample case is not a real filing, so it can't be reported. */}
+      {filing.dateSubmitted && !isUntouched(example, answers) && (
+        <WaitReportCard filing={filing} deadline={deadline} />
       )}
     </>
   );
