@@ -1,4 +1,7 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ExternalLink, Users } from 'lucide-react';
+import { fetchReportTotals } from '../lib/reports-client.js';
+import { REPORT_MIN_CONFIRMED, REPORT_MIN_FINISHED, officeLabel, serviceName } from '../lib/report-options.js';
 import { LEGAL_MAXIMUM, OFFICE_DEADLINES } from '../lib/office-deadlines.js';
 import { formatDate } from '../lib/format.js';
 
@@ -83,13 +86,7 @@ export function Offices() {
         ))}
       </ul>
 
-      <div className="space-y-2 rounded-2xl bg-slate-50 p-5">
-        <h2 className="text-lg font-semibold text-slate-900">How long it really takes</h2>
-        <p className="text-base text-slate-700">
-          We don’t show real waiting times yet. We will add them for an office only after enough
-          business owners have reported their own experience.
-        </p>
-      </div>
+      <CollectingReports />
 
       <p className="text-base text-slate-600">
         Is your own application late?{' '}
@@ -99,5 +96,86 @@ export function Offices() {
         .
       </p>
     </div>
+  );
+}
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// Live count of anonymous reports, with a countdown to the point where a
+// figure is published for each office and service.
+function CollectingReports() {
+  const [data, setData] = useState({ status: 'loading' });
+  useEffect(() => {
+    let live = true;
+    fetchReportTotals()
+      .then((totals) => live && setData({ status: 'ok', totals }))
+      .catch(() => live && setData({ status: 'error' }));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const totals = data.totals;
+  return (
+    <section className="space-y-4 rounded-2xl border-2 border-gold-100 bg-gold-50 p-5" aria-labelledby="collecting-h">
+      <div className="flex gap-3">
+        <Users className="mt-1 h-6 w-6 shrink-0 text-gold-700" aria-hidden="true" />
+        <div className="space-y-1">
+          <p className="text-base font-semibold uppercase tracking-wide text-gold-700">Collecting reports</p>
+          <h2 id="collecting-h" className="text-lg font-semibold text-slate-900">
+            How long it really takes
+          </h2>
+          <p className="text-base text-slate-700">
+            Business owners share, anonymously, when they handed in their papers and when they got
+            them. We show how long an office really takes once it has {REPORT_MIN_FINISHED} finished
+            reports, at least {REPORT_MIN_CONFIRMED} of them confirmed with a receiving stamp.
+          </p>
+        </div>
+      </div>
+
+      {data.status === 'ok' && (
+        <>
+          <p className="text-2xl font-bold tabular-nums text-slate-900">
+            {plural(totals.totalReports, 'report', 'reports')} so far
+          </p>
+          {totals.offices.length > 0 && (
+            <ul className="space-y-3">
+              {totals.offices.slice(0, 8).map((o) => (
+                <li key={`${o.agency}|${o.place}|${o.service}`} className="space-y-1 rounded-xl bg-white p-4">
+                  <p className="text-base font-semibold text-slate-900">
+                    {serviceName(o.agency, o.service)} · {officeLabel(o.agency, o.place)}
+                  </p>
+                  {o.figure ? (
+                    <p className="text-base text-slate-700">
+                      Usually <strong>{o.figure.medianWorkingDays} working days</strong> (most between{' '}
+                      {o.figure.p25} and {o.figure.p75}), from {plural(o.finished, 'report', 'reports')}.
+                    </p>
+                  ) : (
+                    <p className="text-base text-slate-700">
+                      {plural(o.reports, 'report', 'reports')} so far.{' '}
+                      {o.finishedNeeded > 0
+                        ? `${plural(o.finishedNeeded, 'more finished report', 'more finished reports')} needed before we show a figure.`
+                        : `${plural(o.confirmedNeeded, 'more confirmed report', 'more confirmed reports')} needed before we show a figure.`}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {data.status === 'error' && (
+        <p className="text-base text-slate-700">We could not load the latest count right now.</p>
+      )}
+
+      <a
+        href="#/delay"
+        className="inline-flex min-h-14 items-center justify-center rounded-xl bg-civic-700 px-6 text-base font-semibold text-white hover:bg-civic-800"
+      >
+        Check your deadline and share your wait
+      </a>
+    </section>
   );
 }

@@ -205,13 +205,14 @@ export function NumberField({ id, value, onChange, prefix, suffix, placeholder, 
   );
 }
 
-export function DateField({ id, value, onChange, max }) {
+export function DateField({ id, value, onChange, min, max }) {
   return (
     <input
       id={id}
       type="date"
       className={cx(inputBase, 'max-w-sm')}
       value={value ?? ''}
+      min={min}
       max={max}
       onChange={(e) => onChange(e.target.value)}
     />
