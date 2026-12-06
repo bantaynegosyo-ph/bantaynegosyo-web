@@ -14,6 +14,25 @@ const LINES = [
   ['Consent version', 'consentVersion'],
 ];
 
+// Server-side check of a "lead" submission. Browser checks can be skipped by
+// posting to the form directly, so the function re-checks before alerting.
+// Returns a list of problems; empty means the submission is acceptable.
+const PH_MOBILE = /^(\+?63|0)9\d{9}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function submissionProblems(data = {}) {
+  const problems = [];
+  const mobile = String(data.mobile ?? '').replace(/[\s()-]/g, '');
+  const email = String(data.email ?? '').trim();
+  if (data.consent !== 'yes') problems.push('no consent');
+  if (!String(data.name ?? '').trim()) problems.push('no name');
+  if (!mobile && !email) problems.push('no contact');
+  if (mobile && !PH_MOBILE.test(mobile)) problems.push('bad mobile');
+  if (email && !EMAIL.test(email)) problems.push('bad email');
+  if (String(data['bot-field'] ?? '')) problems.push('honeypot filled');
+  return problems;
+}
+
 const oneLine = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ').trim();
 
 export function leadAlert(payload) {

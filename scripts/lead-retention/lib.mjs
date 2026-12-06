@@ -22,24 +22,41 @@ export function nextLink(header) {
   return null;
 }
 
-export async function purgeExpired({ token, siteId, days, dryRun = false, log = console.log, fetchImpl = fetch }) {
+// Only the named form's submissions are ever touched, so other forms on the
+// site keep their own retention.
+export async function purgeExpired({
+  token,
+  siteId,
+  days,
+  formName = 'lead',
+  dryRun = false,
+  log = console.log,
+  fetchImpl = fetch,
+}) {
   const headers = { Authorization: `Bearer ${token}` };
 
-  async function listAll(state) {
+  async function listAll(firstUrl) {
     const all = [];
-    let url = `${API}/sites/${siteId}/submissions?per_page=100${state ? `&state=${state}` : ''}`;
+    let url = firstUrl;
     while (url) {
       const res = await fetchImpl(url, { headers });
-      if (!res.ok) throw new Error(`Listing submissions failed: HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`GET ${url.replace(API, '')} failed: HTTP ${res.status}`);
       all.push(...(await res.json()));
       url = nextLink(res.headers.get('link'));
     }
     return all;
   }
 
-  const submissions = [...(await listAll()), ...(await listAll('spam'))];
+  const forms = await listAll(`${API}/sites/${siteId}/forms`);
+  const form = forms.find((f) => f.name === formName);
+  if (!form) {
+    log(`No "${formName}" form on this site, nothing to do.`);
+    return { checked: 0, expired: 0, deleted: 0, failed: 0 };
+  }
+  const base = `${API}/forms/${form.id}/submissions?per_page=100`;
+  const submissions = [...(await listAll(base)), ...(await listAll(`${base}&state=spam`))];
   const old = expired(submissions, days);
-  log(`${submissions.length} submission(s) checked, ${old.length} older than ${days} days.`);
+  log(`"${formName}": ${submissions.length} submission(s) checked, ${old.length} older than ${days} days.`);
 
   let deleted = 0;
   let failed = 0;

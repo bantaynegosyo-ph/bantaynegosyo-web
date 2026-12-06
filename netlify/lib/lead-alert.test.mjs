@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leadAlert } from './lead-alert.mjs';
+import { leadAlert, submissionProblems } from './lead-alert.mjs';
 
 describe('lead alert email', () => {
   it('lists the lead and their case', () => {
@@ -17,5 +17,18 @@ describe('lead alert email', () => {
     const a = leadAlert({});
     expect(a.subject).toBe('New lead: Someone');
     expect(a.replyTo).toBeUndefined();
+  });
+});
+
+describe('server-side check', () => {
+  const good = { name: 'Ana', mobile: '0917 123 4567', email: '', consent: 'yes', 'bot-field': '' };
+  it('accepts a valid lead', () => expect(submissionProblems(good)).toEqual([]));
+  it('rejects posts that skipped the browser checks', () => {
+    expect(submissionProblems({ ...good, consent: 'no' })).toContain('no consent');
+    expect(submissionProblems({ ...good, mobile: '' })).toContain('no contact');
+    expect(submissionProblems({ ...good, mobile: '123' })).toContain('bad mobile');
+    expect(submissionProblems({ ...good, email: 'x' })).toContain('bad email');
+    expect(submissionProblems({ ...good, name: ' ' })).toContain('no name');
+    expect(submissionProblems(undefined)).toContain('no consent');
   });
 });

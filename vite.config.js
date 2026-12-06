@@ -26,17 +26,20 @@ function staleRuleDataWarning() {
   }
 }
 
-// Warns (never fails) while the lead form's privacy notice still shows a
-// placeholder for the controller's name or privacy contact email.
+// While the lead form's privacy notice still shows a placeholder for the
+// controller's name or privacy email: fails production deploys, warns otherwise.
 function privacyPlaceholderWarning() {
   return {
     name: 'privacy-placeholder-warning',
     apply: 'build',
     buildStart() {
       const missing = privacyPlaceholders()
-      if (missing.length) {
-        this.warn(`Lead form privacy notice still has placeholders: ${missing.join(', ')}. Set them in PRIVACY in src/lib/privacy.js.`)
-      }
+      if (!missing.length) return
+      const message = `Lead form privacy notice still has placeholders: ${missing.join(', ')}. Set them in PRIVACY in src/lib/privacy.js.`
+      // Netlify sets CONTEXT; only a production deploy is blocked, so deploy
+      // previews still build for review.
+      if (process.env.CONTEXT === 'production') this.error(message)
+      else this.warn(message)
     },
   }
 }
