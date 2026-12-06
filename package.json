@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@appsignal/javascript": "^1.6.1",
+    "@appsignal/plugin-window-events": "^1.0.26",
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
