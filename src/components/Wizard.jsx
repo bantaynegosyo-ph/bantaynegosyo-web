@@ -11,7 +11,9 @@ import {
   NumberField,
   TextField,
 } from './ui.jsx';
+import { LeadForm } from './LeadForm.jsx';
 import { getTodayIso } from '../lib/engine.js';
+import { leadSummary } from '../lib/lead.js';
 import { yesNo } from '../lib/format.js';
 import { isEmpty, stepError } from '../lib/steps.js';
 
@@ -109,6 +111,7 @@ export function Wizard({ flow, answers, setAnswers, stepIndex, navigate, onExit,
             navigate(i >= 0 ? i : 0);
           }}
         />
+        <LeadForm flowId={flow.id} flowTitle={flow.title} summary={leadSummary(flow.id, answers, getTodayIso())} />
         <Disclosure summary="Review or change your answers">
           <dl className="divide-y divide-slate-200">
             {steps.map((s, i) => (

@@ -9,6 +9,17 @@ Every rule set the app checks against is listed in `src/lib/rule-sources.js`, wi
 
 After you check a rule set against its sources, set `lastVerified` and `verifiedBy` for it in `src/lib/rule-sources.js`. Try either job locally with `node scripts/rule-watch/watch.mjs --dry-run` or `node scripts/rule-watch/stale.mjs --dry-run`.
 
+## Lead form and privacy
+
+Every result screen has a "Get help with this case" form, sent to Netlify Forms (`lead`, registered in `public/__forms.html`).
+
+- **Before launch:** set the controller's name and privacy email in `PRIVACY` in `src/lib/privacy.js`. Until both are set, `npm run build` warns, and a Netlify production deploy fails.
+- **Lead alerts:** `netlify/functions/submission-created.mjs` emails each new lead through Resend. Set the Netlify environment variables `RESEND_API_KEY` (secret, sending-only), `LEAD_ALERT_TO` and `LEAD_ALERT_FROM`; until then it logs a warning and sends nothing.
+- **Retention on Netlify:** `netlify/functions/lead-retention.mjs` runs weekly and deletes submissions older than `SERVER_RETENTION_DAYS` (365). Only submissions of the `lead` form are deleted. Set the secret environment variable `NETLIFY_AUTH_TOKEN` (a Netlify personal access token) to turn it on; the function gets the site ID from Netlify itself. The same token lets `submission-created` delete submissions that fail its server-side check (no consent, no valid contact). Check by hand (here you pass the site ID, from Site configuration > General) with `NETLIFY_AUTH_TOKEN=... NETLIFY_SITE_ID=... node scripts/lead-retention/purge.mjs --dry-run`.
+- **A deletion or access request:** find the person under Forms > lead in Netlify, export or delete their submission there, and reply from the privacy email.
+- **On the visitor's device:** check answers (`bn_v2_<check>`), contact details only if the visitor ticks "Remember" (`bn_v2_contact`, 90 days), and a fingerprint of each sent case without its text (`bn_v2_leads_sent`, 90 days). "Clear everything saved on this device" in the footer removes all of it.
+- If the consent or privacy wording changes, bump `CONSENT_VERSION` in `src/lib/lead.js`. Each submission carries it plus `consentAt`, the time the box was ticked.
+
 ---
 
 # React + Vite
