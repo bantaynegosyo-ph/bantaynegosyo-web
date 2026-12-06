@@ -36,7 +36,7 @@ const PLAIN = {
   'CLO-001': 'You were never required to file this form',
   'CLO-002': 'You already filed this. It is a BIR system error.',
   'CLO-003': 'This is after you applied to close',
-  'CLO-004': 'The penalty quoted is higher than the law allows',
+  'CLO-004': 'The penalty quoted is higher than our estimate',
 };
 
 function caseSteps(a, i) {
@@ -141,6 +141,16 @@ function steps(a) {
       set: (x, v) => ({ ...x, precedingYearGrossSalesPhp: v }),
     },
     {
+      id: 'assets',
+      title: 'Are your business assets worth ₱8 million or less?',
+      help: 'Everything the business owns, such as cash, stock and equipment, at the time you close. An estimate is fine.',
+      field: 'yesno',
+      yesHint: '₱8 million or less',
+      noHint: 'More than ₱8 million',
+      get: (x) => x.assetsWithin8M,
+      set: (x, v) => ({ ...x, assetsWithin8M: v }),
+    },
+    {
       id: 'loa',
       title: 'Are you being audited by the BIR right now?',
       help: 'Answer yes if you received a Letter of Authority (LOA or eLA) that is still open.',
@@ -174,6 +184,7 @@ function Result({ answers, headingRef }) {
   const r = useMemo(() => validateBusinessClosureOpenCases(input), [input]);
   const bogus = r.flaggedCases.filter((c) => c.status === 'BOGUS_REMOVE_IMMEDIATELY').length;
   const over = r.potentialExtortionOverchargePhp;
+  const unknown = r.needsComputationCount;
 
   return (
     <>
@@ -183,34 +194,48 @@ function Result({ answers, headingRef }) {
         tone={over > 0 || bogus > 0 ? 'bad' : 'good'}
         title={
           over > 0
-            ? `You may be asked to pay ${peso(over)} more than the law allows`
+            ? `The BIR may be asking ${peso(over)} more than our estimate`
             : bogus > 0
-            ? `${bogus} of your open cases should be removed`
-            : 'The amounts look within the legal limits'
+            ? `${bogus} of your open cases may not apply to you`
+            : unknown > 0
+            ? 'Ask the BIR how these amounts were computed'
+            : 'The amounts look in line with our estimate'
         }
       >
         {over > 0 || bogus > 0
-          ? 'Here is what you should pay at most, and what to bring to the BIR office.'
+          ? 'Here is what to check, and what to bring to the BIR office.'
           : 'You can settle these cases. Pay only through a bank or official e-payment channel.'}
       </ResultHeading>
 
-      <NumberCompare
-        leftLabel="BIR is asking for"
-        left={peso(r.totalQuotedPenaltyPhp)}
-        rightLabel="Most you should pay"
-        right={peso(r.totalMaxLawfulPenaltyPhp)}
-      />
+      {r.estimableQuotedPhp > 0 || r.totalMaxLawfulPenaltyPhp > 0 || bogus > 0 ? (
+        <NumberCompare
+          leftLabel={unknown > 0 ? 'BIR is asking (cases we can estimate)' : 'BIR is asking for'}
+          left={peso(r.estimableQuotedPhp)}
+          rightLabel="Our estimate"
+          right={peso(r.totalMaxLawfulPenaltyPhp)}
+        />
+      ) : null}
+
+      {unknown > 0 && (
+        <Callout tone="info" icon={Info} title={`We can't estimate ${unknown === 1 ? '1 case' : `${unknown} cases`}`}>
+          For a return with tax due, you owe the tax plus a surcharge (10% for micro and small
+          taxpayers), interest and a compromise penalty. That depends on the tax amount, so ask the
+          BIR for a written computation on BIR Form 0605 and check it with your accountant.
+        </Callout>
+      )}
 
       {r.eligibleFor3DayFastTrackClearance ? (
-        <Callout tone="good" icon={ShieldCheck} title="You qualify for a 3-day tax clearance">
-          Because your sales were ₱3 million or less and you are not being audited, the BIR must
-          release your tax clearance within 3 working days after you complete your papers and pay
-          any valid penalties. No pre-closure audit is allowed.
+        <Callout tone="good" icon={ShieldCheck} title="You may qualify for a 3-day tax clearance">
+          Your sales were ₱3 million or less, your assets are ₱8 million or less, and you are not
+          being audited. Under BIR RMC No. 47-2026 you are not subject to a mandatory audit, and the
+          BIR should release your tax clearance within 3 working days after you hand in complete
+          documents and pay any amounts you owe.
         </Callout>
       ) : (
         <Callout tone="info" icon={Info} title="Standard closure process">
-          Your sales are above ₱3 million or you have an open audit, so the 3-day fast track does
-          not apply. You still only pay for valid open cases.
+          The 3-day clearance applies only when last year’s sales were ₱3 million or less, assets are
+          ₱8 million or less, and there is no open audit. Otherwise the BIR may audit before it
+          issues your tax clearance. You still only pay for valid open cases.
         </Callout>
       )}
 
@@ -218,6 +243,7 @@ function Result({ answers, headingRef }) {
         <ul className="space-y-4">
           {r.flaggedCases.map((c, i) => {
             const isBogus = c.status === 'BOGUS_REMOVE_IMMEDIATELY';
+            const isUnknown = c.status === 'NEEDS_COMPUTATION';
             const isOver = !isBogus && c.quotedOverchargePhp > 0;
             const flag = c.flags[0];
             return (
@@ -235,12 +261,16 @@ function Result({ answers, headingRef }) {
                     className={`rounded-full px-3 py-1 text-base font-semibold ${
                       isBogus
                         ? 'bg-red-100 text-red-800'
-                        : isOver
+                        : isOver || isUnknown
                         ? 'bg-gold-100 text-amber-900'
                         : 'bg-emerald-100 text-emerald-800'
                     }`}
                   >
-                    {isBogus ? 'Remove it · pay ₱0' : `Pay at most ${peso(c.maxLawfulPenaltyPhp)}`}
+                    {isBogus
+                      ? 'Ask to remove it'
+                      : isUnknown
+                      ? 'Ask for the computation'
+                      : `Our estimate: ${peso(c.maxLawfulPenaltyPhp)}`}
                   </span>
                 </div>
                 {flag ? (
@@ -260,10 +290,16 @@ function Result({ answers, headingRef }) {
                     </p>
                     <p className="text-sm text-slate-500">Legal basis: {c.flags.map((f) => f.legalBasis).join('; ')}</p>
                   </>
+                ) : isUnknown ? (
+                  <p className="flex gap-2 text-base text-slate-700">
+                    <Info className="h-5 w-5 shrink-0 text-civic-700 mt-0.5" aria-hidden="true" />
+                    This return had sales, so the amount depends on the tax due. Ask the BIR for a
+                    written computation on BIR Form 0605.
+                  </p>
                 ) : (
                   <p className="flex gap-2 text-base text-slate-700">
                     <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" aria-hidden="true" />
-                    This looks like a valid open case. The amount asked is within the legal limit.
+                    This looks like a valid open case. The amount asked is in line with our estimate.
                   </p>
                 )}
               </li>
@@ -276,7 +312,7 @@ function Result({ answers, headingRef }) {
         <NextSteps
           steps={[
             'Bring your Certificate of Registration (Form 2303), your stamped copy of Form 1905, and any eBIRForms or eFPS confirmation emails.',
-            'Show them to the Client Support Section and ask them to remove the open cases marked “Remove it”.',
+            'Show them to the Client Support Section and ask them to remove the open cases marked “Ask to remove it”.',
             'For valid cases, ask for an official BIR Form 0605 with the computed penalty. Pay only at an authorized bank or official e-payment channel, never in cash to a person.',
             <>
               If the BIR does not act within the legal deadline, use the{' '}
@@ -305,6 +341,7 @@ export const closureFlow = {
   initial: {
     taxpayerTier: undefined,
     precedingYearGrossSalesPhp: '',
+    assetsWithin8M: undefined,
     hasActivePendingLoa: undefined,
     caseCount: 1,
     allegedOpenCases: [],

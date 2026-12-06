@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { AlertTriangle, Briefcase, CheckCircle2, ShoppingBag, UtensilsCrossed } from 'lucide-react';
 import { auditBfpQuote, BFP_BENCHMARKS, DEFAULT_BFP_STATE } from '../lib/engine.js';
 import { peso } from '../lib/format.js';
-import { NextSteps, NumberCompare, Section } from '../components/ui.jsx';
+import { Callout, NextSteps, NumberCompare, Section } from '../components/ui.jsx';
 import { ResultHeading } from './shared.jsx';
 import { keepObjects } from '../lib/steps.js';
 
@@ -103,24 +103,29 @@ function Result({ answers, headingRef }) {
         headingRef={headingRef}
         eyebrow="Your result"
         tone={over > 0 ? 'bad' : 'good'}
-        title={over > 0 ? `This quote may be ${peso(over)} too high` : 'This quote looks fair'}
+        title={over > 0 ? `This quote is about ${peso(over)} above typical store prices` : 'The prices look close to typical store prices'}
       >
-        {over > 0
-          ? 'Based on the Fire Code minimum for your space and fair market prices.'
-          : 'The quantities and prices are close to the Fire Code minimum and fair market prices.'}
+        Based on the same quantities at rough typical store prices. These are estimates, not legal
+        limits, so get prices from two or three stores before you decide.
       </ResultHeading>
 
       <NumberCompare
         leftLabel="Quoted total"
         left={peso(r.totalQuotedPhp)}
-        rightLabel="Fair total"
-        right={peso(r.totalLawfulMarketPhp)}
+        rightLabel="At typical store prices"
+        right={peso(r.totalTypicalPhp)}
       />
+
+      <Callout tone="info" title="We don’t check how many items you need">
+        The Fire Code sets what a business needs based on its type, layout and hazards. If you are
+        not sure a quantity is required, ask the inspector to write down the exact Fire Code section
+        for each item.
+      </Callout>
 
       <Section title="Item by item">
         <ul className="space-y-4">
           {r.evaluatedItems.map((item) => {
-            const ok = !item.isPriceInflated && !item.isOversoldQty;
+            const ok = !item.isPriceInflated;
             return (
               <li key={item.itemCode} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
                 <p className="flex gap-2 text-lg font-semibold text-slate-900">
@@ -136,24 +141,16 @@ function Result({ answers, headingRef }) {
                   <dd className="font-semibold tabular-nums text-slate-900">
                     {Number(item.quotedQty) || 0} × {peso(item.quotedUnitPricePhp)}
                   </dd>
-                  <dt className="text-slate-600">Fire Code minimum</dt>
-                  <dd className="font-semibold tabular-nums text-slate-900">{item.minRequiredQty} pcs</dd>
-                  <dt className="text-slate-600">Fair price each</dt>
+                  <dt className="text-slate-600">Typical store price each</dt>
                   <dd className="font-semibold tabular-nums text-slate-900">
-                    about {peso(item.benchmark.dtiBenchmarkPhp)}
+                    about {peso(item.benchmark.typicalPricePhp)}
                   </dd>
                 </dl>
                 {item.isPriceInflated && (
                   <p className="text-base text-amber-900">
-                    The price is <strong>{item.unitMarkupPct}% higher</strong> than the fair market price.
+                    The price is <strong>{item.unitMarkupPct}% higher</strong> than the typical store price.
                   </p>
                 )}
-                {item.isOversoldQty && (
-                  <p className="text-base text-amber-900">
-                    That is <strong>{item.excessUnits} more</strong> than the Fire Code requires for your space.
-                  </p>
-                )}
-                <p className="text-sm text-slate-500">Legal basis: {item.benchmark.citation}</p>
               </li>
             );
           })}

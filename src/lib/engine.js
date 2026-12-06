@@ -30,34 +30,34 @@ export function getTodayIso() {
   return toLocalIsoDate(new Date());
 }
 
+// Rough typical store prices for each item. These are estimates, not legal
+// limits and not DTI figures: DTI publishes no price list for fire safety
+// equipment. Replace them with a dated survey of at least two stores (see
+// bfp-price-benchmarks in rule-sources.js) before relying on them.
 export const BFP_BENCHMARKS = {
   'EXT-10LB-ABC': {
     code: 'EXT-10LB-ABC',
-    name: '10-lb ABC Dry Chemical Fire Extinguisher (DTI/PS Certified)',
-    dtiBenchmarkPhp: 1850,
+    name: '10-lb ABC Dry Chemical Fire Extinguisher',
+    typicalPricePhp: 1850,
     unitLabel: 'units',
-    citation: 'RA 9514 IRR Sec. 10.2.6.7 / DTI BPS Standards',
   },
   'EMERG-LIGHT': {
     code: 'EMERG-LIGHT',
     name: 'Twin-Head LED Emergency Light (Rechargeable)',
-    dtiBenchmarkPhp: 950,
+    typicalPricePhp: 950,
     unitLabel: 'units',
-    citation: 'RA 9514 IRR Sec. 10.2.5.11',
   },
   'EXIT-SIGN': {
     code: 'EXIT-SIGN',
     name: 'Illuminated LED EXIT Sign',
-    dtiBenchmarkPhp: 850,
+    typicalPricePhp: 850,
     unitLabel: 'units',
-    citation: 'RA 9514 IRR Sec. 10.2.5.12',
   },
   'SMOKE-DET': {
     code: 'SMOKE-DET',
     name: 'Standalone Photoelectric Smoke Detector',
-    dtiBenchmarkPhp: 650,
+    typicalPricePhp: 650,
     unitLabel: 'units',
-    citation: 'RA 9514 IRR Sec. 10.2.6.4',
   },
 };
 
@@ -156,6 +156,7 @@ export const DEFAULT_CLOSURE_STATE = {
   taxpayerTier: 'MICRO',
   precedingYearGrossSalesPhp: 1850000,
   form1905SubmissionDate: '2026-11-12',
+  assetsWithin8M: true,
   hasActivePendingLoa: false,
   allegedOpenCases: [
     {
@@ -189,7 +190,7 @@ export const DEFAULT_CLOSURE_STATE = {
       isAfterForm1905ClosureFiling: false,
       hasEbirOrEfpsConfirmation: false,
       isZeroNilTransactionPeriod: true, // Legitimate unfiled NIL return, but RDO overquoted!
-      rdoQuotedPenaltyPhp: 3000, // Lawful max for MICRO is P500 (50% of P1,000 under EOPT)!
+      rdoQuotedPenaltyPhp: 3000, // Estimate for MICRO is P500 (50% of the P1,000 minimum, EOPT)
     },
     {
       caseId: 'OC-104',
@@ -277,12 +278,15 @@ export const DEFAULT_SLA_FILINGS = [
 
 export function validateBusinessClosureOpenCases(input) {
   const overallFlags = [];
-  const annualPenaltyTracker = {};
 
-  // RA 11976 (EOPT Act) grants 50% reduced compromise/civil penalties for Micro & Small taxpayers
+  // Only returns with no tax due get an estimate: the ₱1,000 minimum
+  // compromise penalty in RMO 7-2015, halved for micro and small taxpayers
+  // under RA 11976 (EOPT) and RR 6-2024. A return with tax due also owes the
+  // tax, a surcharge and interest, which this tool cannot compute, so it gets
+  // no estimate. (The ₱1,000 / ₱25,000-a-year figures for information returns
+  // are a different penalty and do not apply here.)
   const isMicroOrSmall = input.taxpayerTier === 'MICRO' || input.taxpayerTier === 'SMALL';
-  const baseNilPenalty = isMicroOrSmall ? 500 : 1000;
-  const annualNilCap = isMicroOrSmall ? 12500 : 25000;
+  const nilReturnEstimatePhp = isMicroOrSmall ? 500 : 1000;
 
   const flaggedCases = input.allegedOpenCases.map((oc) => {
     const caseFlags = [];
@@ -326,30 +330,22 @@ export function validateBusinessClosureOpenCases(input) {
     }
 
     const isBogus = caseFlags.length > 0;
-    let maxLawfulPenaltyPhp = 0;
+    const needsComputation = !isBogus && !oc.isZeroNilTransactionPeriod;
+    // null when the tool cannot estimate the amount (a return with tax due).
+    let maxLawfulPenaltyPhp = isBogus ? 0 : null;
 
-    if (!isBogus) {
-      const year = (oc.dueDate || '2024').slice(0, 4);
-      const trackerKey = `${oc.taxForm}-${year}`;
-      const usedCap = annualPenaltyTracker[trackerKey] ?? 0;
-
-      if (oc.isZeroNilTransactionPeriod) {
-        const remainingCap = Math.max(0, annualNilCap - usedCap);
-        maxLawfulPenaltyPhp = Math.min(baseNilPenalty, remainingCap);
-        annualPenaltyTracker[trackerKey] = usedCap + maxLawfulPenaltyPhp;
-      } else {
-        maxLawfulPenaltyPhp = baseNilPenalty;
-      }
+    if (!isBogus && !needsComputation) {
+      maxLawfulPenaltyPhp = nilReturnEstimatePhp;
 
       if (Number(oc.rdoQuotedPenaltyPhp) > maxLawfulPenaltyPhp) {
         caseFlags.push({
           ruleId: 'CLO-004',
-          severity: 'EXTORTION_RED_FLAG',
-          title: 'Inflated Compromise Penalty Quote Detected',
-          explanation: `RDO quoted ₱${Number(oc.rdoQuotedPenaltyPhp).toLocaleString()}, exceeding the maximum statutory compromise penalty of ₱${maxLawfulPenaltyPhp.toLocaleString()} (with EOPT 50% Micro/Small discount & annual cap applied).`,
-          legalBasis: 'RMO No. 7-2015; RA 11976 (Ease of Paying Taxes Act)',
+          severity: 'CHECK_AMOUNT',
+          title: 'Quoted penalty is higher than our estimate',
+          explanation: `The BIR quoted ₱${Number(oc.rdoQuotedPenaltyPhp).toLocaleString()} for a return with no tax due. The minimum compromise penalty for this is ₱1,000${isMicroOrSmall ? ', halved to ₱500 for micro and small taxpayers' : ''}. A higher amount may be correct, but you can ask how it was computed.`,
+          legalBasis: 'RMO No. 7-2015; RA 11976 (Ease of Paying Taxes Act); RR No. 6-2024',
           recommendedAction:
-            'Insist on an official Payment Form (BIR Form 0605) computed strictly per RMO 7-2015 and pay only via Authorized Agent Banks or e-channels.',
+            'Ask for the computation in writing on BIR Form 0605, and pay only through an authorized bank or official e-payment channel.',
         });
       }
     }
@@ -358,26 +354,32 @@ export function validateBusinessClosureOpenCases(input) {
       caseId: oc.caseId,
       taxForm: oc.taxForm,
       taxablePeriod: oc.taxablePeriod,
-      status: isBogus ? 'BOGUS_REMOVE_IMMEDIATELY' : 'LEGITIMATE_UNFILED',
+      status: isBogus ? 'BOGUS_REMOVE_IMMEDIATELY' : needsComputation ? 'NEEDS_COMPUTATION' : 'LEGITIMATE_UNFILED',
       maxLawfulPenaltyPhp,
-      quotedOverchargePhp: Math.max(0, Number(oc.rdoQuotedPenaltyPhp) - maxLawfulPenaltyPhp),
+      quotedOverchargePhp:
+        maxLawfulPenaltyPhp === null ? 0 : Math.max(0, Number(oc.rdoQuotedPenaltyPhp) - maxLawfulPenaltyPhp),
       flags: caseFlags,
     };
   });
 
+  // RMC 47-2026: no mandatory audit and a 3-working-day tax clearance when
+  // preceding-year gross sales are ₱3M or less AND gross assets are ₱8M or
+  // less, and there is no pending audit under an LOA.
   const eligibleFor3DayFastTrackClearance =
-    Number(input.precedingYearGrossSalesPhp) <= 3000000 && !input.hasActivePendingLoa;
+    Number(input.precedingYearGrossSalesPhp) <= 3000000 &&
+    input.assetsWithin8M === true &&
+    !input.hasActivePendingLoa;
 
   if (eligibleFor3DayFastTrackClearance) {
     overallFlags.push({
       ruleId: 'CLO-005',
       severity: 'FAST_TRACK_ELIGIBLE',
-      title: 'Eligible for 3-Working-Day Streamlined Tax Clearance (Exempt from Pre-Closure Audit)',
+      title: 'Eligible for 3-Working-Day Tax Clearance (No Mandatory Audit)',
       explanation:
-        'Because preceding-year gross sales do not exceed ₱3,000,000 and no active LOA exists, the RDO must issue your Tax Clearance within 3 working days of complete submission and settlement of valid liabilities.',
-      legalBasis: 'BIR RMC No. 47-2026; RA 11032 Sec. 9',
+        'Because preceding-year gross sales do not exceed ₱3,000,000, gross assets do not exceed ₱8,000,000, and no audit is pending, you are not subject to a mandatory audit, and the Tax Clearance should be issued within 3 working days after complete documents are submitted and any outstanding liabilities are paid.',
+      legalBasis: 'BIR RMC No. 47-2026',
       recommendedAction:
-        'Start the RA 11032 3-day SLA timer upon Form 1905 receiving stamp; escalate to ARTA if delayed beyond Day 3.',
+        'Count 3 working days from complete submission (and payment of any amounts owed); escalate to ARTA if it is late.',
     });
   }
 
@@ -385,17 +387,22 @@ export function validateBusinessClosureOpenCases(input) {
     (sum, c) => sum + Number(c.rdoQuotedPenaltyPhp || 0),
     0
   );
-  const totalMaxLawfulPenaltyPhp = flaggedCases.reduce(
-    (sum, c) => sum + c.maxLawfulPenaltyPhp,
+  // Totals cover only the cases the tool can estimate.
+  const estimable = flaggedCases.filter((c) => c.maxLawfulPenaltyPhp !== null);
+  const estimableQuotedPhp = estimable.reduce(
+    (sum, c) => sum + Number(input.allegedOpenCases.find((o) => o.caseId === c.caseId)?.rdoQuotedPenaltyPhp || 0),
     0
   );
+  const totalMaxLawfulPenaltyPhp = estimable.reduce((sum, c) => sum + c.maxLawfulPenaltyPhp, 0);
 
   return {
     eligibleFor3DayFastTrackClearance,
     flaggedCases,
     totalQuotedPenaltyPhp,
     totalMaxLawfulPenaltyPhp,
-    potentialExtortionOverchargePhp: Math.max(0, totalQuotedPenaltyPhp - totalMaxLawfulPenaltyPhp),
+    estimableQuotedPhp,
+    needsComputationCount: flaggedCases.length - estimable.length,
+    potentialExtortionOverchargePhp: Math.max(0, estimableQuotedPhp - totalMaxLawfulPenaltyPhp),
     overallFlags,
   };
 }
@@ -502,25 +509,9 @@ export function validateElectronicLOA(loa, evaluationDateIso = getTodayIso()) {
     });
   }
 
-  // 30-day service rule check
-  if (loa.dateIssued && loa.dateServed) {
-    const diffDays = Math.round(
-      (new Date(loa.dateServed).getTime() - new Date(loa.dateIssued).getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
-    if (diffDays > 30) {
-      flags.push({
-        ruleId: 'LOA-005',
-        severity: 'FATAL_DEFECT',
-        title: `Late Service of eLA (${diffDays} Calendar Days After Issuance)`,
-        explanation:
-          'An eLA must be served to the taxpayer within 30 calendar days from its date of issuance; otherwise it becomes null and void unless revalidated.',
-        legalBasis: 'BIR RMO No. 44-2010 / RAMO 1-2000',
-        recommendedAction:
-          'Reject service of stale eLA and require proof of official revalidation prior to service.',
-      });
-    }
-  }
+  // There is no longer a 30-day service rule: RAMO 1-2000's 30-day provision
+  // was deleted, and RMC 82-2022 says late service is not a ground to refuse
+  // or question an eLA. So the issue and service dates are not checked.
 
   return {
     isLegallyValid: flags.length === 0,
@@ -549,65 +540,43 @@ export function calculateWorkingDaysElapsed(startDateIso, endDateIso = getTodayI
   return workingDays;
 }
 
-// Checks a fire-safety equipment quote against the Fire Code minimum
-// quantities for the floor area and fair DTI market prices.
+// Compares each quoted unit price with a rough typical store price. It does
+// not judge quantities: the Fire Code ties those to the building's occupancy,
+// layout and hazards, which this tool does not know.
 export function auditBfpQuote(bfpState) {
-  const area = Math.max(1, Number(bfpState.floorAreaSqm) || 1);
-  // RA 9514 IRR travel distance / floor area baseline rules
-  const areaDivisor =
-    bfpState.occupancyType === 'FOOD_RESTAURANT'
-      ? 50
-      : bfpState.occupancyType === 'MERCANTILE'
-      ? 75
-      : 100;
-
-  const statutoryMinByCode = {
-    'EXT-10LB-ABC': Math.max(1, Math.ceil(area / areaDivisor)),
-    'EMERG-LIGHT': Math.max(1, Math.ceil(area / 60)),
-    'EXIT-SIGN': area > 50 ? 2 : 1,
-    'SMOKE-DET': Math.max(1, Math.ceil(area / 50)),
-  };
-
   let totalQuotedPhp = 0;
-  let totalLawfulMarketPhp = 0;
+  let totalTypicalPhp = 0;
 
   const evaluatedItems = bfpState.quotedItems.map((item) => {
     const bench = BFP_BENCHMARKS[item.itemCode] || BFP_BENCHMARKS['EXT-10LB-ABC'];
-    const minRequiredQty = statutoryMinByCode[item.itemCode] ?? 1;
     const quotedQty = Number(item.quotedQty) || 0;
     const quotedUnit = Number(item.quotedUnitPricePhp) || 0;
 
     const lineQuotedTotal = quotedQty * quotedUnit;
-    const lawfulQty = Math.min(quotedQty, minRequiredQty);
-    const lineLawfulTotal = lawfulQty * bench.dtiBenchmarkPhp;
-
+    const lineTypicalTotal = quotedQty * bench.typicalPricePhp;
     const unitMarkupPct =
-      bench.dtiBenchmarkPhp > 0
-        ? Math.round(((quotedUnit - bench.dtiBenchmarkPhp) / bench.dtiBenchmarkPhp) * 100)
+      bench.typicalPricePhp > 0
+        ? Math.round(((quotedUnit - bench.typicalPricePhp) / bench.typicalPricePhp) * 100)
         : 0;
-    const excessUnits = Math.max(0, quotedQty - minRequiredQty);
 
     totalQuotedPhp += lineQuotedTotal;
-    totalLawfulMarketPhp += lineLawfulTotal;
+    totalTypicalPhp += lineTypicalTotal;
 
     return {
       ...item,
       benchmark: bench,
-      minRequiredQty,
       lineQuotedTotal,
-      lineLawfulTotal,
+      lineTypicalTotal,
       unitMarkupPct,
-      excessUnits,
       isPriceInflated: unitMarkupPct > 20,
-      isOversoldQty: excessUnits > 0,
     };
   });
 
   return {
     evaluatedItems,
     totalQuotedPhp,
-    totalLawfulMarketPhp,
-    estimatedOverchargePhp: Math.max(0, totalQuotedPhp - totalLawfulMarketPhp),
+    totalTypicalPhp,
+    estimatedOverchargePhp: Math.max(0, totalQuotedPhp - totalTypicalPhp),
   };
 }
 
