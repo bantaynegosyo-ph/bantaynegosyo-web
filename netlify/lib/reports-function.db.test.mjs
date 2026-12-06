@@ -11,7 +11,7 @@ beforeAll(async () => {
   db = new NetlifyDB();
   process.env.NETLIFY_DB_URL = await db.start();
   await db.applyMigrations('./netlify/database/migrations');
-  ({ default: handler, closeDatabase } = await import('./reports.mjs'));
+  ({ default: handler, closeDatabase } = await import('../functions/reports.mjs'));
 }, 60000);
 
 afterAll(async () => {
